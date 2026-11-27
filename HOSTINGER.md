@@ -15,7 +15,7 @@ This Next.js application is configured to deploy cleanly to Hostinger using eith
 
 ## Option 2: Hostinger Shared / Business Hosting (Static HTML Export)
 
-1. Open `next.config.ts` and add `output: "export"` inside `nextConfig`.
+1. Open `next.config.mjs` and add `output: "export"` inside `nextConfig`.
 2. Run:
    ```bash
    npm run build
