@@ -17,6 +17,7 @@ import {
   UserCog,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { JobDesignationCombobox } from "@/components/JobDesignationCombobox";
 import { InitialsAvatar } from "@/components/RoleBadge";
 import { useAppStore } from "@/context/AppStoreContext";
 import { resizeImageToDataUrl } from "@/lib/image-utils";
@@ -236,15 +237,14 @@ export default function AdminProfilePage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Admin Title
+                  Admin Title / Job Designation
                 </label>
-                <input
-                  type="text"
+                <JobDesignationCombobox
                   value={form.displayTitle}
-                  onChange={(e) =>
-                    setDraft((p) => ({ ...p, displayTitle: e.target.value }))
+                  options={store.masters.jobDesignations}
+                  onChange={(val) =>
+                    setDraft((p) => ({ ...p, displayTitle: val }))
                   }
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
                 />
               </div>
               <div>
@@ -320,16 +320,27 @@ export default function AdminProfilePage() {
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Organization Name
+                  Company / Organization
                 </label>
-                <input
-                  type="text"
+                <select
                   value={form.organization}
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, organization: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
-                />
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
+                >
+                  {!store.masters.companies.includes(form.organization) &&
+                    form.organization && (
+                      <option value={form.organization}>
+                        {form.organization}
+                      </option>
+                    )}
+                  {store.masters.companies.map((comp) => (
+                    <option key={comp} value={comp}>
+                      {comp}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">

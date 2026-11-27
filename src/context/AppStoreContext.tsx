@@ -275,7 +275,19 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const updateAdminProfile = useCallback(
     (updates: Partial<AdminProfile>) => {
       writeSnapshot((prev) => {
-        const nextAdmin = { ...prev.store.adminProfile, ...updates };
+        const nextAdmin = {
+          ...prev.store.adminProfile,
+          ...updates,
+          displayTitle: (
+            updates.displayTitle ?? prev.store.adminProfile.displayTitle
+          ).trim(),
+        };
+        const existingDesignations = prev.store.masters.jobDesignations;
+        const shouldAddDesignation =
+          Boolean(nextAdmin.displayTitle) &&
+          !existingDesignations.some(
+            (d) => d.toLowerCase() === nextAdmin.displayTitle.toLowerCase()
+          );
         return {
           ...prev,
           session:
@@ -284,6 +296,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
               : prev.session,
           store: {
             ...prev.store,
+            masters: shouldAddDesignation
+              ? {
+                  ...prev.store.masters,
+                  jobDesignations: [
+                    ...existingDesignations,
+                    nextAdmin.displayTitle,
+                  ],
+                }
+              : prev.store.masters,
             adminProfile: nextAdmin,
             activities: [
               makeActivity(
@@ -754,6 +775,29 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
               item === oldValue ? trimmed : item
             ),
           },
+          adminProfile: {
+            ...prev.store.adminProfile,
+            organization:
+              category === "companies" &&
+              prev.store.adminProfile.organization === oldValue
+                ? trimmed
+                : prev.store.adminProfile.organization,
+            department:
+              category === "departments" &&
+              prev.store.adminProfile.department === oldValue
+                ? trimmed
+                : prev.store.adminProfile.department,
+            displayTitle:
+              category === "jobDesignations" &&
+              prev.store.adminProfile.displayTitle === oldValue
+                ? trimmed
+                : prev.store.adminProfile.displayTitle,
+            location:
+              category === "locations" &&
+              prev.store.adminProfile.location === oldValue
+                ? trimmed
+                : prev.store.adminProfile.location,
+          },
           users: prev.store.users.map((u) => {
             if (category === "companies" && u.company === oldValue) {
               return { ...u, company: trimmed };
@@ -805,10 +849,18 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         if (category === "locations") return a.location === value;
         return false;
       });
-      if (inUseByUser || inUseByAsset) {
+      const inUseByAdmin =
+        (category === "companies" &&
+          current.adminProfile.organization === value) ||
+        (category === "departments" &&
+          current.adminProfile.department === value) ||
+        (category === "jobDesignations" &&
+          current.adminProfile.displayTitle === value) ||
+        (category === "locations" && current.adminProfile.location === value);
+      if (inUseByUser || inUseByAsset || inUseByAdmin) {
         return {
           ok: false,
-          error: `"${value}" is currently assigned to existing users or assets.`,
+          error: `"${value}" is currently assigned to an existing profile or asset.`,
         };
       }
       writeSnapshot((prev) => ({

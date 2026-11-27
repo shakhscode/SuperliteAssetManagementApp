@@ -78,7 +78,7 @@ export const INITIAL_STORE_DATA: AppStoreData = {
     password: "Admin@2026",
     phone: "+1 (415) 890-4421",
     department: "IT Operations & Security",
-    location: "San Francisco HQ — Floor 4",
+    location: "San Francisco HQ",
     organization: "Superlite Technologies Inc.",
     avatarColor: "#4F46E5",
     bio: "Overseeing enterprise hardware lifecycle, identity access governance, and global asset compliance across regional hubs.",
