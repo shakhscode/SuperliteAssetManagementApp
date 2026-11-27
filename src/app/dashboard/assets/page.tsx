@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Edit3,
   MapPin,
@@ -13,21 +14,20 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { AssetStatusBadge } from "@/components/RoleBadge";
 import { useAppStore } from "@/context/AppStoreContext";
-import { AssetCategory, AssetItem, AssetStatus } from "@/types/management";
+import { AssetItem, AssetStatus } from "@/types/management";
 
-const ASSET_CATEGORIES: AssetCategory[] = [
-  "Laptops & Workstations",
-  "Monitors & Displays",
-  "Network & Servers",
-  "Mobile & Tablets",
-  "Office Equipment",
-  "Software Licenses",
-];
-
-export default function AssetsTrackingPage() {
+function AssetsTrackingContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tagParam = searchParams.get("tag") ?? "";
   const { store, addAsset, updateAsset, deleteAsset } = useAppStore();
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(tagParam);
+  const [lastSyncedTag, setLastSyncedTag] = useState(tagParam);
+  if (tagParam !== lastSyncedTag) {
+    setLastSyncedTag(tagParam);
+    setSearchQuery(tagParam);
+  }
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
 
@@ -82,11 +82,11 @@ export default function AssetsTrackingPage() {
     setNewAsset({
       assetTag: `SL-AST-${nextNum}`,
       name: "",
-      category: "Laptops & Workstations",
+      category: store.masters.assetTypes[0] ?? "Laptops & Workstations",
       serialNumber: "",
       status: "Available",
       assignedUserId: null,
-      location: "San Francisco HQ — IT Cage",
+      location: store.masters.locations[0] ?? "San Francisco HQ",
       purchaseDate: new Date().toISOString().slice(0, 10),
       warrantyUntil: "2029-11-27",
       purchaseValue: 1999,
@@ -131,15 +131,29 @@ export default function AssetsTrackingPage() {
       <div className="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
         {/* Filters */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200/80 p-4 sm:p-5 bg-slate-50/50">
-          <div className="relative flex-1 max-w-md">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search tag, asset name, serial, location, or assignee..."
-              className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
-            />
+          <div className="relative flex-1 max-w-md flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search tag, asset name, serial, location, or assignee..."
+                className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            {(searchQuery || tagParam) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  if (tagParam) router.replace("/dashboard/assets");
+                }}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
+              >
+                Show all
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -148,8 +162,8 @@ export default function AssetsTrackingPage() {
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
             >
-              <option value="all">All Categories</option>
-              {ASSET_CATEGORIES.map((cat) => (
+              <option value="all">All Asset Types</option>
+              {store.masters.assetTypes.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
                 </option>
@@ -308,19 +322,19 @@ export default function AssetsTrackingPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Category
+                    Asset Type
                   </label>
                   <select
                     value={newAsset.category}
                     onChange={(e) =>
                       setNewAsset((p) => ({
                         ...p,
-                        category: e.target.value as AssetCategory,
+                        category: e.target.value,
                       }))
                     }
                     className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm"
                   >
-                    {ASSET_CATEGORIES.map((c) => (
+                    {store.masters.assetTypes.map((c) => (
                       <option key={c} value={c}>
                         {c}
                       </option>
@@ -387,14 +401,19 @@ export default function AssetsTrackingPage() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Location
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={newAsset.location}
                     onChange={(e) =>
                       setNewAsset((p) => ({ ...p, location: e.target.value }))
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                  />
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm"
+                  >
+                    {store.masters.locations.map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
               <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
@@ -514,18 +533,55 @@ export default function AssetsTrackingPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Asset Type
+                  </label>
+                  <select
+                    value={editingAsset.category}
+                    onChange={(e) =>
+                      setEditingAsset((p) =>
+                        p ? { ...p, category: e.target.value } : p
+                      )
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm"
+                  >
+                    {!store.masters.assetTypes.includes(editingAsset.category) &&
+                      editingAsset.category && (
+                        <option value={editingAsset.category}>
+                          {editingAsset.category}
+                        </option>
+                      )}
+                    {store.masters.assetTypes.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Location
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={editingAsset.location}
                     onChange={(e) =>
                       setEditingAsset((p) =>
                         p ? { ...p, location: e.target.value } : p
                       )
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                  />
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm"
+                  >
+                    {!store.masters.locations.includes(editingAsset.location) &&
+                      editingAsset.location && (
+                        <option value={editingAsset.location}>
+                          {editingAsset.location}
+                        </option>
+                      )}
+                    {store.masters.locations.map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -563,5 +619,13 @@ export default function AssetsTrackingPage() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+export default function AssetsTrackingPage() {
+  return (
+    <Suspense fallback={null}>
+      <AssetsTrackingContent />
+    </Suspense>
   );
 }

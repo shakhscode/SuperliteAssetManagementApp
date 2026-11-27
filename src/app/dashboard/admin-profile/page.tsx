@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
-  Bell,
   Building2,
+  Camera,
   Eye,
   EyeOff,
   KeyRound,
@@ -11,33 +11,26 @@ import {
   Mail,
   MapPin,
   Phone,
-  RotateCcw,
   Save,
   ShieldCheck,
+  Trash2,
   UserCog,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { InitialsAvatar } from "@/components/RoleBadge";
 import { useAppStore } from "@/context/AppStoreContext";
+import { resizeImageToDataUrl } from "@/lib/image-utils";
 import { AdminProfile } from "@/types/management";
 
-const AVATAR_COLORS = [
-  "#4F46E5",
-  "#0284C7",
-  "#059669",
-  "#D97706",
-  "#7C3AED",
-  "#DB2777",
-  "#0F172A",
-];
-
 export default function AdminProfilePage() {
-  const { store, updateAdminProfile, resetDemoData, pushToast } = useAppStore();
+  const { store, updateAdminProfile, pushToast } = useAppStore();
 
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState<Partial<AdminProfile>>({});
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
 
   const form: AdminProfile = {
     ...store.adminProfile,
@@ -54,18 +47,44 @@ export default function AdminProfilePage() {
       department: form.department,
       location: form.location,
       organization: form.organization,
-      avatarColor: form.avatarColor,
+      avatarUrl: form.avatarUrl,
       bio: form.bio,
-      twoFactorEnabled: form.twoFactorEnabled,
       sessionTimeoutMinutes: form.sessionTimeoutMinutes,
-      emailAlertsEnabled: form.emailAlertsEnabled,
     });
     setDraft({});
   };
 
-  const handleReset = () => {
-    setDraft({});
-    resetDemoData();
+  const handlePictureChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      pushToast({
+        title: "Invalid file type",
+        description: "Please select an image file (PNG, JPG, WebP, or GIF).",
+        variant: "error",
+      });
+      return;
+    }
+    try {
+      const dataUrl = await resizeImageToDataUrl(file);
+      setDraft((p) => ({ ...p, avatarUrl: dataUrl }));
+      updateAdminProfile({ avatarUrl: dataUrl });
+    } catch {
+      pushToast({
+        title: "Upload failed",
+        description: "Unable to process the selected profile picture.",
+        variant: "error",
+      });
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleRemovePicture = () => {
+    setDraft((p) => ({ ...p, avatarUrl: undefined }));
+    updateAdminProfile({ avatarUrl: undefined });
   };
 
   const handleUpdatePassword = (e: React.FormEvent) => {
@@ -94,17 +113,7 @@ export default function AdminProfilePage() {
   return (
     <AppShell
       title="Admin Profile & Security"
-      subtitle="Edit your administrator identity, contact details, login credentials, and security preferences."
-      actions={
-        <button
-          type="button"
-          onClick={handleReset}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Reset Demo Data
-        </button>
-      }
+      subtitle="Edit your administrator identity, profile picture, contact details, and login credentials."
     >
       <div className="grid lg:grid-cols-12 gap-6">
         {/* Left Identity Summary Card */}
@@ -114,6 +123,7 @@ export default function AdminProfilePage() {
               <InitialsAvatar
                 name={form.fullName}
                 color={form.avatarColor}
+                avatarUrl={form.avatarUrl}
                 size="lg"
               />
               <h2 className="mt-4 text-lg font-semibold text-slate-900">
@@ -149,28 +159,42 @@ export default function AdminProfilePage() {
               </div>
             </div>
 
-            <div className="mt-6 pt-5 border-t border-slate-100">
-              <span className="block text-xs font-semibold text-slate-700 mb-2.5">
-                Avatar Color
+            {/* Choose Profile Picture */}
+            <div className="mt-6 pt-5 border-t border-slate-100 space-y-2.5">
+              <span className="block text-xs font-semibold text-slate-700">
+                Profile Picture
               </span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={handlePictureChange}
+                className="hidden"
+              />
               <div className="flex flex-wrap items-center gap-2">
-                {AVATAR_COLORS.map((color) => (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  Choose Profile Picture
+                </button>
+                {form.avatarUrl && (
                   <button
-                    key={color}
                     type="button"
-                    onClick={() =>
-                      setDraft((p) => ({ ...p, avatarColor: color }))
-                    }
-                    className={`h-7 w-7 rounded-full transition cursor-pointer ${
-                      form.avatarColor === color
-                        ? "ring-2 ring-offset-2 ring-indigo-600 scale-110"
-                        : "opacity-80 hover:opacity-100"
-                    }`}
-                    style={{ backgroundColor: color }}
-                    aria-label={`Select avatar color ${color}`}
-                  />
-                ))}
+                    onClick={handleRemovePicture}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-100 transition cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remove
+                  </button>
+                )}
               </div>
+              <p className="text-[11px] text-slate-400">
+                PNG, JPG, WebP, or GIF. Automatically optimized for local
+                storage.
+              </p>
             </div>
           </div>
         </div>
@@ -254,27 +278,45 @@ export default function AdminProfilePage() {
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Department
                 </label>
-                <input
-                  type="text"
+                <select
                   value={form.department}
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, department: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
-                />
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
+                >
+                  {!store.masters.departments.includes(form.department) &&
+                    form.department && (
+                      <option value={form.department}>{form.department}</option>
+                    )}
+                  {store.masters.departments.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Primary Location
                 </label>
-                <input
-                  type="text"
+                <select
                   value={form.location}
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, location: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
-                />
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
+                >
+                  {!store.masters.locations.includes(form.location) &&
+                    form.location && (
+                      <option value={form.location}>{form.location}</option>
+                    )}
+                  {store.masters.locations.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {loc}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -302,54 +344,6 @@ export default function AdminProfilePage() {
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
                 />
               </div>
-            </div>
-
-            {/* Security Toggles */}
-            <div className="grid sm:grid-cols-2 gap-4 pt-2">
-              <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3.5 cursor-pointer hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  checked={form.twoFactorEnabled}
-                  onChange={(e) =>
-                    setDraft((p) => ({
-                      ...p,
-                      twoFactorEnabled: e.target.checked,
-                    }))
-                  }
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                />
-                <div>
-                  <span className="block text-sm font-medium text-slate-900">
-                    Two-Factor Enforcement
-                  </span>
-                  <span className="block text-xs text-slate-500">
-                    Require 2FA verification on admin sign-in.
-                  </span>
-                </div>
-              </label>
-
-              <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3.5 cursor-pointer hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  checked={form.emailAlertsEnabled}
-                  onChange={(e) =>
-                    setDraft((p) => ({
-                      ...p,
-                      emailAlertsEnabled: e.target.checked,
-                    }))
-                  }
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                />
-                <div>
-                  <span className="flex items-center gap-1.5 text-sm font-medium text-slate-900">
-                    <Bell className="h-3.5 w-3.5 text-indigo-600" />
-                    Asset Audit Alerts
-                  </span>
-                  <span className="block text-xs text-slate-500">
-                    Notify on warranty expiry or maintenance flags.
-                  </span>
-                </div>
-              </label>
             </div>
 
             <div className="flex items-center justify-between pt-2 border-t border-slate-100">
@@ -390,16 +384,50 @@ export default function AdminProfilePage() {
               <KeyRound className="h-5 w-5 text-indigo-600" />
               <div>
                 <h3 className="text-base font-semibold text-slate-900">
-                  Update Admin Login Password
+                  Admin Login Password
                 </h3>
                 <p className="text-xs text-slate-500">
-                  The updated password takes effect immediately for your next
-                  sign-in.
+                  View your current password or set a new administrator password.
                 </p>
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="current-admin-password"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                Current Password
+              </label>
+              <div className="relative max-w-md">
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <input
+                  id="current-admin-password"
+                  type={showCurrentPassword ? "text" : "password"}
+                  readOnly
+                  value={store.adminProfile.password}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-10 py-2.5 text-sm font-mono text-slate-800 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPassword((p) => !p)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  aria-label={
+                    showCurrentPassword
+                      ? "Hide current password"
+                      : "Show current password"
+                  }
+                >
+                  {showCurrentPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   New Password
@@ -407,7 +435,7 @@ export default function AdminProfilePage() {
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                   <input
-                    type={showPassword ? "text" : "password"}
+                    type={showNewPassword ? "text" : "password"}
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
@@ -416,11 +444,15 @@ export default function AdminProfilePage() {
                   />
                   <button
                     type="button"
-                    onClick={() => setShowPassword((p) => !p)}
+                    onClick={() => setShowNewPassword((p) => !p)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                    aria-label="Toggle password visibility"
+                    aria-label={
+                      showNewPassword
+                        ? "Hide new password"
+                        : "Show new password"
+                    }
                   >
-                    {showPassword ? (
+                    {showNewPassword ? (
                       <EyeOff className="h-4 w-4" />
                     ) : (
                       <Eye className="h-4 w-4" />
@@ -433,7 +465,7 @@ export default function AdminProfilePage() {
                   Confirm New Password
                 </label>
                 <input
-                  type={showPassword ? "text" : "password"}
+                  type={showNewPassword ? "text" : "password"}
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}

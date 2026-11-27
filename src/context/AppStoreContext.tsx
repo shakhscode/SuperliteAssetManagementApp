@@ -13,10 +13,15 @@ import {
   AppStoreData,
   AssetActivity,
   AssetItem,
+  MasterCategoryKey,
   RoleDefinition,
   UserProfile,
 } from "@/types/management";
 import { INITIAL_STORE_DATA } from "@/lib/seed-data";
+import {
+  formatLocalDateStamp,
+  generateEmployeeId,
+} from "@/lib/employee-id";
 
 const STORAGE_KEY = "superlite_asset_mgmt_store_v1";
 const AUTH_KEY = "superlite_asset_mgmt_auth_v1";
@@ -61,9 +66,26 @@ function readClientSnapshot(): PersistedSnapshot {
   try {
     const rawStore = window.localStorage.getItem(STORAGE_KEY);
     if (rawStore) {
-      const parsed = JSON.parse(rawStore) as AppStoreData;
+      const parsed = JSON.parse(rawStore) as Partial<AppStoreData>;
       if (parsed && parsed.adminProfile && Array.isArray(parsed.users)) {
-        store = parsed;
+        store = {
+          ...INITIAL_STORE_DATA,
+          ...parsed,
+          users: parsed.users.map((u) => ({
+            ...u,
+            company:
+              u.company || INITIAL_STORE_DATA.masters.companies[0] || "",
+            status:
+              (u.status as string) === "Closed" ||
+              (u.status as string) === "Suspended"
+                ? "Closed"
+                : "Active",
+          })),
+          masters: {
+            ...INITIAL_STORE_DATA.masters,
+            ...(parsed.masters ?? {}),
+          },
+        };
       }
     }
     const rawAuth = window.localStorage.getItem(AUTH_KEY);
@@ -127,7 +149,9 @@ interface AppStoreContextValue {
   logout: () => void;
   updateAdminProfile: (updates: Partial<AdminProfile>) => void;
   addUser: (
-    user: Omit<UserProfile, "id" | "createdAt" | "lastActive">
+    user: Omit<UserProfile, "id" | "employeeId" | "createdAt" | "lastActive"> & {
+      employeeId?: string;
+    }
   ) => UserProfile;
   updateUserProfile: (id: string, updates: Partial<UserProfile>) => void;
   deleteUser: (id: string) => void;
@@ -137,6 +161,20 @@ interface AppStoreContextValue {
   addAsset: (asset: Omit<AssetItem, "id" | "updatedAt">) => AssetItem;
   updateAsset: (id: string, updates: Partial<AssetItem>) => void;
   deleteAsset: (id: string) => void;
+  addMasterItem: (
+    category: MasterCategoryKey,
+    value: string
+  ) => { ok: boolean; error?: string };
+  updateMasterItem: (
+    category: MasterCategoryKey,
+    oldValue: string,
+    newValue: string
+  ) => { ok: boolean; error?: string };
+  deleteMasterItem: (
+    category: MasterCategoryKey,
+    value: string
+  ) => { ok: boolean; error?: string };
+  updateAppLogo: (logoUrl: string | undefined) => void;
   resetDemoData: () => void;
 }
 
@@ -270,23 +308,50 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addUser = useCallback(
-    (userInput: Omit<UserProfile, "id" | "createdAt" | "lastActive">) => {
+    (
+      userInput: Omit<
+        UserProfile,
+        "id" | "employeeId" | "createdAt" | "lastActive"
+      > & { employeeId?: string }
+    ) => {
+      const currentUsers = readClientSnapshot().store.users;
+      const now = new Date();
+      const autoEmployeeId = generateEmployeeId(
+        userInput.company,
+        currentUsers,
+        now
+      );
+      const trimmedJobTitle = userInput.jobTitle.trim();
       const newUser: UserProfile = {
         ...userInput,
+        jobTitle: trimmedJobTitle,
         id: `usr-${Date.now().toString().slice(-5)}`,
+        employeeId: autoEmployeeId,
         lastActive:
-          userInput.status === "Invited" ? "Pending invite" : "Just added",
-        createdAt: new Date().toISOString().slice(0, 10),
+          userInput.status === "Closed" ? "Closed" : "Just added",
+        createdAt: formatLocalDateStamp(now),
       };
 
       writeSnapshot((prev) => {
         const roleName =
           prev.store.roles.find((r) => r.id === newUser.roleId)?.name ??
           "Custom Role";
+        const existingDesignations = prev.store.masters.jobDesignations;
+        const shouldAddDesignation =
+          Boolean(trimmedJobTitle) &&
+          !existingDesignations.some(
+            (d) => d.toLowerCase() === trimmedJobTitle.toLowerCase()
+          );
         return {
           ...prev,
           store: {
             ...prev.store,
+            masters: shouldAddDesignation
+              ? {
+                  ...prev.store.masters,
+                  jobDesignations: [...existingDesignations, trimmedJobTitle],
+                }
+              : prev.store.masters,
             users: [newUser, ...prev.store.users],
             activities: [
               makeActivity(
@@ -294,7 +359,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
                 "Added User",
                 `${newUser.fullName} (${roleName})`,
                 "user",
-                `Assigned ${roleName} role in ${newUser.department}.`
+                `ID: ${newUser.employeeId} • Assigned ${roleName} in ${newUser.department}.`
               ),
               ...prev.store.activities.slice(0, 24),
             ],
@@ -304,7 +369,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
       pushToast({
         title: "New user added",
-        description: `${newUser.fullName} has been added to the directory.`,
+        description: `${newUser.fullName} (${newUser.employeeId}) added to directory.`,
         variant: "success",
       });
       return newUser;
@@ -317,14 +382,33 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       writeSnapshot((prev) => {
         const target = prev.store.users.find((u) => u.id === id);
         if (!target) return prev;
-        const updatedUser = { ...target, ...updates };
+        const updatedUser = {
+          ...target,
+          ...updates,
+          jobTitle: (updates.jobTitle ?? target.jobTitle).trim(),
+        };
         const roleName =
           prev.store.roles.find((r) => r.id === updatedUser.roleId)?.name ??
           "Role";
+        const existingDesignations = prev.store.masters.jobDesignations;
+        const shouldAddDesignation =
+          Boolean(updatedUser.jobTitle) &&
+          !existingDesignations.some(
+            (d) => d.toLowerCase() === updatedUser.jobTitle.toLowerCase()
+          );
         return {
           ...prev,
           store: {
             ...prev.store,
+            masters: shouldAddDesignation
+              ? {
+                  ...prev.store.masters,
+                  jobDesignations: [
+                    ...existingDesignations,
+                    updatedUser.jobTitle,
+                  ],
+                }
+              : prev.store.masters,
             users: prev.store.users.map((u) => (u.id === id ? updatedUser : u)),
             activities: [
               makeActivity(
@@ -601,6 +685,187 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     [pushToast]
   );
 
+  const addMasterItem = useCallback(
+    (category: MasterCategoryKey, value: string) => {
+      const trimmed = value.trim();
+      if (!trimmed) {
+        return { ok: false, error: "Entry value cannot be empty." };
+      }
+      const currentList = readClientSnapshot().store.masters[category] ?? [];
+      if (
+        currentList.some(
+          (item) => item.toLowerCase() === trimmed.toLowerCase()
+        )
+      ) {
+        return { ok: false, error: `"${trimmed}" already exists in this list.` };
+      }
+      writeSnapshot((prev) => ({
+        ...prev,
+        store: {
+          ...prev.store,
+          masters: {
+            ...prev.store.masters,
+            [category]: [...prev.store.masters[category], trimmed],
+          },
+          activities: [
+            makeActivity(
+              prev.store.adminProfile.fullName,
+              "Added Master Entry",
+              trimmed,
+              "profile",
+              `Added "${trimmed}" to ${category}.`
+            ),
+            ...prev.store.activities.slice(0, 24),
+          ],
+        },
+      }));
+      pushToast({
+        title: "Master item added",
+        description: `"${trimmed}" is now available globally.`,
+        variant: "success",
+      });
+      return { ok: true };
+    },
+    [pushToast]
+  );
+
+  const updateMasterItem = useCallback(
+    (category: MasterCategoryKey, oldValue: string, newValue: string) => {
+      const trimmed = newValue.trim();
+      if (!trimmed) {
+        return { ok: false, error: "Entry value cannot be empty." };
+      }
+      const currentList = readClientSnapshot().store.masters[category] ?? [];
+      if (
+        oldValue.toLowerCase() !== trimmed.toLowerCase() &&
+        currentList.some(
+          (item) => item.toLowerCase() === trimmed.toLowerCase()
+        )
+      ) {
+        return { ok: false, error: `"${trimmed}" already exists.` };
+      }
+      writeSnapshot((prev) => ({
+        ...prev,
+        store: {
+          ...prev.store,
+          masters: {
+            ...prev.store.masters,
+            [category]: prev.store.masters[category].map((item) =>
+              item === oldValue ? trimmed : item
+            ),
+          },
+          users: prev.store.users.map((u) => {
+            if (category === "companies" && u.company === oldValue) {
+              return { ...u, company: trimmed };
+            }
+            if (category === "departments" && u.department === oldValue) {
+              return { ...u, department: trimmed };
+            }
+            if (category === "jobDesignations" && u.jobTitle === oldValue) {
+              return { ...u, jobTitle: trimmed };
+            }
+            if (category === "locations" && u.location === oldValue) {
+              return { ...u, location: trimmed };
+            }
+            return u;
+          }),
+          assets: prev.store.assets.map((a) => {
+            if (category === "assetTypes" && a.category === oldValue) {
+              return { ...a, category: trimmed };
+            }
+            if (category === "locations" && a.location === oldValue) {
+              return { ...a, location: trimmed };
+            }
+            return a;
+          }),
+        },
+      }));
+      pushToast({
+        title: "Master item updated",
+        description: `Renamed "${oldValue}" to "${trimmed}".`,
+        variant: "success",
+      });
+      return { ok: true };
+    },
+    [pushToast]
+  );
+
+  const deleteMasterItem = useCallback(
+    (category: MasterCategoryKey, value: string) => {
+      const current = readClientSnapshot().store;
+      const inUseByUser = current.users.some((u) => {
+        if (category === "companies") return u.company === value;
+        if (category === "departments") return u.department === value;
+        if (category === "jobDesignations") return u.jobTitle === value;
+        if (category === "locations") return u.location === value;
+        return false;
+      });
+      const inUseByAsset = current.assets.some((a) => {
+        if (category === "assetTypes") return a.category === value;
+        if (category === "locations") return a.location === value;
+        return false;
+      });
+      if (inUseByUser || inUseByAsset) {
+        return {
+          ok: false,
+          error: `"${value}" is currently assigned to existing users or assets.`,
+        };
+      }
+      writeSnapshot((prev) => ({
+        ...prev,
+        store: {
+          ...prev.store,
+          masters: {
+            ...prev.store.masters,
+            [category]: prev.store.masters[category].filter(
+              (item) => item !== value
+            ),
+          },
+        },
+      }));
+      pushToast({
+        title: "Master item removed",
+        description: `Removed "${value}".`,
+        variant: "info",
+      });
+      return { ok: true };
+    },
+    [pushToast]
+  );
+
+  const updateAppLogo = useCallback(
+    (logoUrl: string | undefined) => {
+      writeSnapshot((prev) => ({
+        ...prev,
+        store: {
+          ...prev.store,
+          masters: {
+            ...prev.store.masters,
+            appLogoUrl: logoUrl,
+          },
+          activities: [
+            makeActivity(
+              prev.store.adminProfile.fullName,
+              logoUrl ? "Updated App Logo" : "Restored Default Logo",
+              "Superlite Assets Tracking",
+              "profile",
+              logoUrl
+                ? "Uploaded custom application logo in Master Data."
+                : "Restored default application icon."
+            ),
+            ...prev.store.activities.slice(0, 24),
+          ],
+        },
+      }));
+      pushToast({
+        title: logoUrl ? "App logo updated" : "Default logo restored",
+        description: "Updated branding across login and navigation.",
+        variant: "success",
+      });
+    },
+    [pushToast]
+  );
+
   const resetDemoData = useCallback(() => {
     writeSnapshot((prev) => ({
       ...prev,
@@ -634,6 +899,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       addAsset,
       updateAsset,
       deleteAsset,
+      addMasterItem,
+      updateMasterItem,
+      deleteMasterItem,
+      updateAppLogo,
       resetDemoData,
     }),
     [
@@ -655,6 +924,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       addAsset,
       updateAsset,
       deleteAsset,
+      addMasterItem,
+      updateMasterItem,
+      deleteMasterItem,
+      updateAppLogo,
       resetDemoData,
     ]
   );

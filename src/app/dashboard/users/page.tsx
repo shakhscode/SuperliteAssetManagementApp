@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
+  ArrowUpRight,
   Check,
   Edit3,
+  Info,
   KeyRound,
   Mail,
   MapPin,
@@ -19,30 +22,24 @@ import {
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { AvatarPicker, BADGE_COLORS } from "@/components/AvatarPicker";
+import { JobDesignationCombobox } from "@/components/JobDesignationCombobox";
 import {
+  AssetStatusBadge,
   InitialsAvatar,
   RoleBadge,
   UserStatusBadge,
 } from "@/components/RoleBadge";
 import { useAppStore } from "@/context/AppStoreContext";
+import { generateEmployeeId } from "@/lib/employee-id";
 import { PERMISSION_CATALOG } from "@/lib/seed-data";
 import {
+  AssetItem,
   PermissionKey,
   RoleDefinition,
   UserProfile,
   UserStatus,
 } from "@/types/management";
-
-const AVATAR_COLORS = [
-  "#4F46E5",
-  "#0284C7",
-  "#059669",
-  "#D97706",
-  "#7C3AED",
-  "#DB2777",
-  "#2563EB",
-  "#0F172A",
-];
 
 const ROLE_COLORS: RoleDefinition["color"][] = [
   "indigo",
@@ -72,17 +69,31 @@ export default function UsersAndRolesPage() {
 
   // Add User Modal state
   const [showAddUser, setShowAddUser] = useState(false);
-  const [newUserForm, setNewUserForm] = useState({
-    employeeId: "",
+  const [newUserForm, setNewUserForm] = useState<{
+    fullName: string;
+    phone: string;
+    email: string;
+    company: string;
+    jobTitle: string;
+    department: string;
+    location: string;
+    roleId: string;
+    status: UserStatus;
+    avatarColor: string;
+    avatarUrl?: string;
+    bio: string;
+  }>({
     fullName: "",
-    email: "",
     phone: "",
-    jobTitle: "",
-    department: "Operations",
-    location: "San Francisco HQ",
+    email: "",
+    company: store.masters.companies[0] ?? "",
+    jobTitle: store.masters.jobDesignations[0] ?? "",
+    department: store.masters.departments[0] ?? "",
+    location: store.masters.locations[0] ?? "",
     roleId: store.roles[4]?.id ?? store.roles[0]?.id ?? "",
-    status: "Active" as UserStatus,
+    status: "Active",
     avatarColor: "#4F46E5",
+    avatarUrl: undefined,
     bio: "",
   });
 
@@ -112,15 +123,77 @@ export default function UsersAndRolesPage() {
     return map;
   }, [store.roles]);
 
-  const assetCountByUser = useMemo(() => {
-    const map = new Map<string, number>();
+  const assetsByUser = useMemo(() => {
+    const map = new Map<string, AssetItem[]>();
     store.assets.forEach((a) => {
       if (a.assignedUserId) {
-        map.set(a.assignedUserId, (map.get(a.assignedUserId) ?? 0) + 1);
+        const list = map.get(a.assignedUserId) ?? [];
+        list.push(a);
+        map.set(a.assignedUserId, list);
       }
     });
     return map;
   }, [store.assets]);
+
+  const [userInfoPopup, setUserInfoPopup] = useState<{
+    user: UserProfile;
+    top: number;
+    left: number;
+    pinned: boolean;
+  } | null>(null);
+
+  const [assetsInfoPopup, setAssetsInfoPopup] = useState<{
+    user: UserProfile;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  const hoverCloseTimeout = useRef<number | null>(null);
+
+  const cancelHoverClose = () => {
+    if (hoverCloseTimeout.current) {
+      window.clearTimeout(hoverCloseTimeout.current);
+      hoverCloseTimeout.current = null;
+    }
+  };
+
+  const scheduleHoverClose = () => {
+    cancelHoverClose();
+    hoverCloseTimeout.current = window.setTimeout(() => {
+      setUserInfoPopup((prev) => (prev && !prev.pinned ? null : prev));
+    }, 180);
+  };
+
+  const openUserInfoPopup = (
+    e: React.MouseEvent<HTMLElement>,
+    user: UserProfile,
+    pinned: boolean
+  ) => {
+    cancelHoverClose();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const top = Math.min(rect.bottom + 8, window.innerHeight - 320);
+    const left = Math.max(16, Math.min(rect.left - 24, window.innerWidth - 340));
+    setAssetsInfoPopup(null);
+    setUserInfoPopup((prev) => {
+      if (pinned && prev?.pinned && prev.user.id === user.id) {
+        return null;
+      }
+      return { user, top, left, pinned };
+    });
+  };
+
+  const openAssetsInfoPopup = (
+    e: React.MouseEvent<HTMLElement>,
+    user: UserProfile
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const top = Math.min(rect.bottom + 8, window.innerHeight - 300);
+    const left = Math.max(16, Math.min(rect.left - 80, window.innerWidth - 350));
+    setUserInfoPopup(null);
+    setAssetsInfoPopup((prev) =>
+      prev?.user.id === user.id ? null : { user, top, left }
+    );
+  };
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -129,6 +202,8 @@ export default function UsersAndRolesPage() {
         !q ||
         u.fullName.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
+        u.phone.toLowerCase().includes(q) ||
+        u.company.toLowerCase().includes(q) ||
         u.employeeId.toLowerCase().includes(q) ||
         u.department.toLowerCase().includes(q) ||
         u.jobTitle.toLowerCase().includes(q);
@@ -138,23 +213,28 @@ export default function UsersAndRolesPage() {
     });
   }, [store.users, searchQuery, roleFilter, statusFilter]);
 
+  const previewEmployeeId = useMemo(
+    () => generateEmployeeId(newUserForm.company, store.users),
+    [newUserForm.company, store.users]
+  );
+
   const openAddUserModal = () => {
-    const nextNum = 100 + store.users.length + 1;
     setNewUserForm({
-      employeeId: `SL-EMP-${nextNum}`,
       fullName: "",
-      email: "",
       phone: "",
-      jobTitle: "",
-      department: "IT Operations",
-      location: "San Francisco HQ",
+      email: "",
+      company: store.masters.companies[0] ?? "",
+      jobTitle: store.masters.jobDesignations[0] ?? "",
+      department: store.masters.departments[0] ?? "",
+      location: store.masters.locations[0] ?? "",
       roleId:
         store.roles.find((r) => r.name === "Standard User")?.id ??
         store.roles[0]?.id ??
         "",
       status: "Active",
       avatarColor:
-        AVATAR_COLORS[store.users.length % AVATAR_COLORS.length] ?? "#4F46E5",
+        BADGE_COLORS[store.users.length % BADGE_COLORS.length] ?? "#4F46E5",
+      avatarUrl: undefined,
       bio: "",
     });
     setShowAddUser(true);
@@ -162,15 +242,54 @@ export default function UsersAndRolesPage() {
 
   const handleCreateUser = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newUserForm.fullName.trim() || !newUserForm.email.trim()) return;
-    addUser(newUserForm);
+    if (!newUserForm.fullName.trim() || !newUserForm.phone.trim()) {
+      pushToast({
+        title: "Missing required details",
+        description: "Full Name and WhatsApp No are required.",
+        variant: "error",
+      });
+      return;
+    }
+    if (!newUserForm.avatarUrl && !newUserForm.avatarColor) {
+      pushToast({
+        title: "Avatar selection required",
+        description:
+          "Please choose a profile picture or select a badge color.",
+        variant: "error",
+      });
+      return;
+    }
+    addUser({
+      ...newUserForm,
+      avatarColor: newUserForm.avatarColor || "#4F46E5",
+    });
     setShowAddUser(false);
   };
 
   const handleSaveEditedUser = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
-    updateUserProfile(editingUser.id, editingUser);
+    if (!editingUser.fullName.trim() || !editingUser.phone.trim()) {
+      pushToast({
+        title: "Missing required details",
+        description: "Full Name and WhatsApp No are required.",
+        variant: "error",
+      });
+      return;
+    }
+    if (!editingUser.avatarUrl && !editingUser.avatarColor) {
+      pushToast({
+        title: "Avatar selection required",
+        description:
+          "Please choose a profile picture or select a badge color.",
+        variant: "error",
+      });
+      return;
+    }
+    updateUserProfile(editingUser.id, {
+      ...editingUser,
+      avatarColor: editingUser.avatarColor || "#4F46E5",
+    });
     setEditingUser(null);
   };
 
@@ -238,7 +357,7 @@ export default function UsersAndRolesPage() {
 
   const selectedAddUserRole = roleMap.get(newUserForm.roleId);
   const activeCount = store.users.filter((u) => u.status === "Active").length;
-  const invitedCount = store.users.filter((u) => u.status === "Invited").length;
+  const closedCount = store.users.filter((u) => u.status === "Closed").length;
 
   return (
     <AppShell
@@ -309,14 +428,14 @@ export default function UsersAndRolesPage() {
 
         <div className="rounded-2xl bg-white p-4 sm:p-5 border border-slate-200/80 shadow-xs">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Pending Onboarding</span>
-            <KeyRound className="h-4 w-4 text-amber-600" />
+            <span>Closed Profiles</span>
+            <KeyRound className="h-4 w-4 text-slate-500" />
           </div>
           <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">
-            {invitedCount}
+            {closedCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Awaiting first sign-in
+            Archived / deactivated
           </p>
         </div>
       </div>
@@ -390,8 +509,7 @@ export default function UsersAndRolesPage() {
               >
                 <option value="all">All Statuses</option>
                 <option value="Active">Active</option>
-                <option value="Invited">Invited</option>
-                <option value="Suspended">Suspended</option>
+                <option value="Closed">Closed</option>
               </select>
             </div>
           </div>
@@ -402,7 +520,7 @@ export default function UsersAndRolesPage() {
               <thead>
                 <tr className="border-b border-slate-200/80 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   <th className="py-3.5 pl-5 pr-3">User Profile</th>
-                  <th className="py-3.5 px-3">Department &amp; Location</th>
+                  <th className="py-3.5 px-3">Department / Company / Location</th>
                   <th className="py-3.5 px-3">Assigned Role</th>
                   <th className="py-3.5 px-3">Tracked Assets</th>
                   <th className="py-3.5 px-3">Status</th>
@@ -412,7 +530,7 @@ export default function UsersAndRolesPage() {
               <tbody className="divide-y divide-slate-100 text-sm">
                 {filteredUsers.map((user) => {
                   const role = roleMap.get(user.roleId);
-                  const assignedCount = assetCountByUser.get(user.id) ?? 0;
+                  const userAssets = assetsByUser.get(user.id) ?? [];
                   return (
                     <tr
                       key={user.id}
@@ -423,41 +541,70 @@ export default function UsersAndRolesPage() {
                           <InitialsAvatar
                             name={user.fullName}
                             color={user.avatarColor}
+                            avatarUrl={user.avatarUrl}
                             size="md"
                           />
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5">
                               <span className="font-semibold text-slate-900 truncate">
                                 {user.fullName}
                               </span>
-                              <span className="font-mono text-[11px] text-slate-400">
-                                {user.employeeId}
-                              </span>
+                              <button
+                                type="button"
+                                onMouseEnter={(e) =>
+                                  openUserInfoPopup(e, user, false)
+                                }
+                                onMouseLeave={scheduleHoverClose}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openUserInfoPopup(e, user, true);
+                                }}
+                                aria-label={`View full profile details for ${user.fullName}`}
+                                className="inline-flex items-center justify-center rounded-full p-0.5 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer"
+                              >
+                                <Info className="h-4 w-4" />
+                              </button>
                             </div>
-                            <p className="text-xs text-slate-500 truncate">
-                              {user.jobTitle} • {user.email}
+                            <p className="text-xs text-slate-500 truncate mt-0.5">
+                              {user.jobTitle || "—"}
                             </p>
                           </div>
                         </div>
                       </td>
                       <td className="py-4 px-3">
-                        <p className="font-medium text-slate-800">
+                        <p className="font-medium text-slate-800 leading-snug">
                           {user.department}
                         </p>
+                        <p className="text-xs text-slate-600 leading-snug mt-0.5">
+                          {user.company || "—"}
+                        </p>
                         <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                          <MapPin className="h-3 w-3 text-slate-400" />
-                          {user.location}
+                          <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
+                          <span>{user.location}</span>
                         </p>
                       </td>
                       <td className="py-4 px-3">
                         <RoleBadge role={role} />
                       </td>
                       <td className="py-4 px-3">
-                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 tabular-nums">
-                          <Package className="h-3.5 w-3.5 text-slate-500" />
-                          {assignedCount}{" "}
-                          {assignedCount === 1 ? "asset" : "assets"}
-                        </span>
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 tabular-nums">
+                            <Package className="h-3.5 w-3.5 text-slate-500" />
+                            {userAssets.length}{" "}
+                            {userAssets.length === 1 ? "asset" : "assets"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openAssetsInfoPopup(e, user);
+                            }}
+                            aria-label={`View assigned assets for ${user.fullName}`}
+                            className="inline-flex items-center justify-center rounded-full p-1 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer"
+                          >
+                            <Info className="h-4 w-4" />
+                          </button>
+                        </div>
                       </td>
                       <td className="py-4 px-3">
                         <UserStatusBadge status={user.status} />
@@ -641,11 +788,25 @@ export default function UsersAndRolesPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Work Email *
+                    WhatsApp No *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={newUserForm.phone}
+                    onChange={(e) =>
+                      setNewUserForm((p) => ({ ...p, phone: e.target.value }))
+                    }
+                    placeholder="+91 98765 43210"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Email <span className="font-normal text-slate-400">(Optional)</span>
                   </label>
                   <input
                     type="email"
-                    required
                     value={newUserForm.email}
                     onChange={(e) =>
                       setNewUserForm((p) => ({ ...p, email: e.target.value }))
@@ -656,54 +817,56 @@ export default function UsersAndRolesPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Employee ID
+                    Company *
                   </label>
+                  <select
+                    required
+                    value={newUserForm.company}
+                    onChange={(e) =>
+                      setNewUserForm((p) => ({ ...p, company: e.target.value }))
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  >
+                    {store.masters.companies.map((comp) => (
+                      <option key={comp} value={comp}>
+                        {comp}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Employee ID
+                    </label>
+                    <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
+                      Auto-generated from Company &amp; Daily Serial
+                    </span>
+                  </div>
                   <input
                     type="text"
-                    value={newUserForm.employeeId}
-                    onChange={(e) =>
-                      setNewUserForm((p) => ({
-                        ...p,
-                        employeeId: e.target.value,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-mono focus:border-indigo-500 focus:outline-none"
+                    readOnly
+                    value={previewEmployeeId}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-mono font-semibold text-indigo-700 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Phone Number
+                    Job Designation
                   </label>
-                  <input
-                    type="text"
-                    value={newUserForm.phone}
-                    onChange={(e) =>
-                      setNewUserForm((p) => ({ ...p, phone: e.target.value }))
-                    }
-                    placeholder="+1 (415) 555-0192"
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Job Title
-                  </label>
-                  <input
-                    type="text"
+                  <JobDesignationCombobox
                     value={newUserForm.jobTitle}
-                    onChange={(e) =>
-                      setNewUserForm((p) => ({ ...p, jobTitle: e.target.value }))
+                    options={store.masters.jobDesignations}
+                    onChange={(val) =>
+                      setNewUserForm((p) => ({ ...p, jobTitle: val }))
                     }
-                    placeholder="Systems Analyst"
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     Department
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={newUserForm.department}
                     onChange={(e) =>
                       setNewUserForm((p) => ({
@@ -711,21 +874,32 @@ export default function UsersAndRolesPage() {
                         department: e.target.value,
                       }))
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  >
+                    {store.masters.departments.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     Office / Hub Location
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={newUserForm.location}
                     onChange={(e) =>
                       setNewUserForm((p) => ({ ...p, location: e.target.value }))
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  >
+                    {store.masters.locations.map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -742,8 +916,7 @@ export default function UsersAndRolesPage() {
                     className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                   >
                     <option value="Active">Active</option>
-                    <option value="Invited">Invited</option>
-                    <option value="Suspended">Suspended</option>
+                    <option value="Closed">Closed</option>
                   </select>
                 </div>
               </div>
@@ -792,31 +965,26 @@ export default function UsersAndRolesPage() {
                 )}
               </div>
 
-              {/* Avatar Color + Bio */}
-              <div className="space-y-3">
-                <div>
-                  <span className="block text-xs font-semibold text-slate-700 mb-2">
-                    Profile Badge Color
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {AVATAR_COLORS.map((color) => (
-                      <button
-                        key={color}
-                        type="button"
-                        onClick={() =>
-                          setNewUserForm((p) => ({ ...p, avatarColor: color }))
-                        }
-                        className={`h-7 w-7 rounded-full transition cursor-pointer ${
-                          newUserForm.avatarColor === color
-                            ? "ring-2 ring-offset-2 ring-indigo-600 scale-110"
-                            : "opacity-80 hover:opacity-100"
-                        }`}
-                        style={{ backgroundColor: color }}
-                        aria-label={`Select color ${color}`}
-                      />
-                    ))}
-                  </div>
-                </div>
+              {/* Profile Picture or Badge Color + Bio */}
+              <div className="space-y-4">
+                <AvatarPicker
+                  name={newUserForm.fullName}
+                  avatarColor={newUserForm.avatarColor}
+                  avatarUrl={newUserForm.avatarUrl}
+                  onChangeColor={(color) =>
+                    setNewUserForm((p) => ({ ...p, avatarColor: color }))
+                  }
+                  onChangeAvatarUrl={(url) =>
+                    setNewUserForm((p) => ({ ...p, avatarUrl: url }))
+                  }
+                  onError={(msg) =>
+                    pushToast({
+                      title: "Image error",
+                      description: msg,
+                      variant: "error",
+                    })
+                  }
+                />
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -864,6 +1032,7 @@ export default function UsersAndRolesPage() {
                 <InitialsAvatar
                   name={editingUser.fullName}
                   color={editingUser.avatarColor}
+                  avatarUrl={editingUser.avatarUrl}
                   size="md"
                 />
                 <div>
@@ -891,7 +1060,7 @@ export default function UsersAndRolesPage() {
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Full Name
+                    Full Name *
                   </label>
                   <input
                     type="text"
@@ -907,31 +1076,13 @@ export default function UsersAndRolesPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Email Address
-                  </label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                    <input
-                      type="email"
-                      required
-                      value={editingUser.email}
-                      onChange={(e) =>
-                        setEditingUser((p) =>
-                          p ? { ...p, email: e.target.value } : p
-                        )
-                      }
-                      className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Phone Number
+                    WhatsApp No *
                   </label>
                   <div className="relative">
                     <Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                     <input
-                      type="text"
+                      type="tel"
+                      required
                       value={editingUser.phone}
                       onChange={(e) =>
                         setEditingUser((p) =>
@@ -944,63 +1095,126 @@ export default function UsersAndRolesPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Email <span className="font-normal text-slate-400">(Optional)</span>
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                    <input
+                      type="email"
+                      value={editingUser.email}
+                      onChange={(e) =>
+                        setEditingUser((p) =>
+                          p ? { ...p, email: e.target.value } : p
+                        )
+                      }
+                      className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Company
+                  </label>
+                  <select
+                    value={editingUser.company}
+                    onChange={(e) =>
+                      setEditingUser((p) =>
+                        p ? { ...p, company: e.target.value } : p
+                      )
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  >
+                    {!store.masters.companies.includes(editingUser.company) &&
+                      editingUser.company && (
+                        <option value={editingUser.company}>
+                          {editingUser.company}
+                        </option>
+                      )}
+                    {store.masters.companies.map((comp) => (
+                      <option key={comp} value={comp}>
+                        {comp}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     Employee ID
                   </label>
                   <input
                     type="text"
+                    readOnly
                     value={editingUser.employeeId}
-                    onChange={(e) =>
-                      setEditingUser((p) =>
-                        p ? { ...p, employeeId: e.target.value } : p
-                      )
-                    }
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-mono focus:border-indigo-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-mono text-slate-700 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Job Title
+                    Job Designation
                   </label>
-                  <input
-                    type="text"
+                  <JobDesignationCombobox
                     value={editingUser.jobTitle}
-                    onChange={(e) =>
+                    options={store.masters.jobDesignations}
+                    onChange={(val) =>
                       setEditingUser((p) =>
-                        p ? { ...p, jobTitle: e.target.value } : p
+                        p ? { ...p, jobTitle: val } : p
                       )
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     Department
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={editingUser.department}
                     onChange={(e) =>
                       setEditingUser((p) =>
                         p ? { ...p, department: e.target.value } : p
                       )
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  >
+                    {!store.masters.departments.includes(
+                      editingUser.department
+                    ) &&
+                      editingUser.department && (
+                        <option value={editingUser.department}>
+                          {editingUser.department}
+                        </option>
+                      )}
+                    {store.masters.departments.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     Location
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={editingUser.location}
                     onChange={(e) =>
                       setEditingUser((p) =>
                         p ? { ...p, location: e.target.value } : p
                       )
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  >
+                    {!store.masters.locations.includes(editingUser.location) &&
+                      editingUser.location && (
+                        <option value={editingUser.location}>
+                          {editingUser.location}
+                        </option>
+                      )}
+                    {store.masters.locations.map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -1016,8 +1230,7 @@ export default function UsersAndRolesPage() {
                     className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                   >
                     <option value="Active">Active</option>
-                    <option value="Invited">Invited</option>
-                    <option value="Suspended">Suspended</option>
+                    <option value="Closed">Closed</option>
                   </select>
                 </div>
               </div>
@@ -1047,31 +1260,28 @@ export default function UsersAndRolesPage() {
                 </p>
               </div>
 
-              <div>
-                <span className="block text-xs font-semibold text-slate-700 mb-2">
-                  Avatar Accent Color
-                </span>
-                <div className="flex items-center gap-2">
-                  {AVATAR_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      onClick={() =>
-                        setEditingUser((p) =>
-                          p ? { ...p, avatarColor: color } : p
-                        )
-                      }
-                      className={`h-7 w-7 rounded-full transition cursor-pointer ${
-                        editingUser.avatarColor === color
-                          ? "ring-2 ring-offset-2 ring-indigo-600 scale-110"
-                          : "opacity-80 hover:opacity-100"
-                      }`}
-                      style={{ backgroundColor: color }}
-                      aria-label={`Color ${color}`}
-                    />
-                  ))}
-                </div>
-              </div>
+              <AvatarPicker
+                name={editingUser.fullName}
+                avatarColor={editingUser.avatarColor}
+                avatarUrl={editingUser.avatarUrl}
+                onChangeColor={(color) =>
+                  setEditingUser((p) =>
+                    p ? { ...p, avatarColor: color } : p
+                  )
+                }
+                onChangeAvatarUrl={(url) =>
+                  setEditingUser((p) =>
+                    p ? { ...p, avatarUrl: url } : p
+                  )
+                }
+                onError={(msg) =>
+                  pushToast({
+                    title: "Image error",
+                    description: msg,
+                    variant: "error",
+                  })
+                }
+              />
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -1142,6 +1352,164 @@ export default function UsersAndRolesPage() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* POPUP: USER DETAILS (HOVER OR CLICK INFO ICON) */}
+      {(userInfoPopup?.pinned || assetsInfoPopup) && (
+        <div
+          className="fixed inset-0 z-40"
+          onClick={() => {
+            setUserInfoPopup(null);
+            setAssetsInfoPopup(null);
+          }}
+        />
+      )}
+
+      {userInfoPopup && (
+        <div
+          onMouseEnter={cancelHoverClose}
+          onMouseLeave={scheduleHoverClose}
+          style={{ top: userInfoPopup.top, left: userInfoPopup.left }}
+          className="fixed z-50 w-80 rounded-2xl bg-white p-4 shadow-2xl ring-1 ring-slate-200 space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <InitialsAvatar
+                name={userInfoPopup.user.fullName}
+                color={userInfoPopup.user.avatarColor}
+                avatarUrl={userInfoPopup.user.avatarUrl}
+                size="sm"
+              />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-900 truncate">
+                  {userInfoPopup.user.fullName}
+                </p>
+                <p className="text-xs text-slate-500 truncate">
+                  {userInfoPopup.user.jobTitle || "—"}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUserInfoPopup(null)}
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+              aria-label="Close user details"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500">Employee ID</span>
+              <span className="font-mono font-semibold text-indigo-700">
+                {userInfoPopup.user.employeeId}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500">WhatsApp No</span>
+              <span className="font-medium text-slate-900">
+                {userInfoPopup.user.phone || "—"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500">Email</span>
+              <span className="font-medium text-slate-800 truncate max-w-[180px]">
+                {userInfoPopup.user.email || "Not provided"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500">Role</span>
+              <RoleBadge role={roleMap.get(userInfoPopup.user.roleId)} />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500">Status</span>
+              <UserStatusBadge status={userInfoPopup.user.status} />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500">Added On</span>
+              <span className="text-slate-700">
+                {userInfoPopup.user.createdAt}
+              </span>
+            </div>
+            {userInfoPopup.user.bio && (
+              <div className="pt-2 border-t border-slate-100">
+                <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                  Notes / Bio
+                </span>
+                <p className="text-slate-600 leading-relaxed">
+                  {userInfoPopup.user.bio}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* POPUP: TRACKED ASSETS LIST (CLICK INFO ICON) */}
+      {assetsInfoPopup && (
+        <div
+          style={{ top: assetsInfoPopup.top, left: assetsInfoPopup.left }}
+          className="fixed z-50 w-84 rounded-2xl bg-white p-4 shadow-2xl ring-1 ring-slate-200 space-y-3"
+        >
+          {(() => {
+            const list = assetsByUser.get(assetsInfoPopup.user.id) ?? [];
+            return (
+              <>
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-900">
+                      Total Assets ({list.length})
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Assigned to {assetsInfoPopup.user.fullName}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAssetsInfoPopup(null)}
+                    className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+                    aria-label="Close assets popup"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {list.length === 0 ? (
+                  <p className="py-3 text-center text-xs text-slate-500">
+                    No assets currently assigned to this user.
+                  </p>
+                ) : (
+                  <div className="max-h-60 overflow-y-auto space-y-1.5 pr-0.5">
+                    {list.map((asset) => (
+                      <Link
+                        key={asset.id}
+                        href={`/dashboard/assets?tag=${encodeURIComponent(
+                          asset.assetTag
+                        )}`}
+                        onClick={() => setAssetsInfoPopup(null)}
+                        className="group flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 hover:border-indigo-300 hover:bg-indigo-50/60 transition"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-900 group-hover:text-indigo-700 truncate">
+                            {asset.name}
+                          </p>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="font-mono text-[11px] text-indigo-600">
+                              {asset.assetTag}
+                            </span>
+                            <AssetStatusBadge status={asset.status} />
+                          </div>
+                        </div>
+                        <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-indigo-600 shrink-0" />
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
       )}
 

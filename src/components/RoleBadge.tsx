@@ -32,8 +32,7 @@ export function RoleBadge({ role }: { role?: RoleDefinition }) {
 export function UserStatusBadge({ status }: { status: UserStatus }) {
   const styles: Record<UserStatus, string> = {
     Active: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
-    Invited: "bg-amber-50 text-amber-700 ring-amber-600/20",
-    Suspended: "bg-rose-50 text-rose-700 ring-rose-600/20",
+    Closed: "bg-slate-100 text-slate-600 ring-slate-500/20",
   };
   return (
     <span
@@ -64,10 +63,12 @@ export function AssetStatusBadge({ status }: { status: AssetStatus }) {
 export function InitialsAvatar({
   name,
   color,
+  avatarUrl,
   size = "md",
 }: {
   name: string;
   color: string;
+  avatarUrl?: string;
   size?: "sm" | "md" | "lg";
 }) {
   const initials = name
@@ -80,8 +81,19 @@ export function InitialsAvatar({
   const sizeClasses = {
     sm: "h-8 w-8 text-xs",
     md: "h-10 w-10 text-sm",
-    lg: "h-14 w-14 text-lg",
+    lg: "h-16 w-16 text-lg",
   }[size];
+
+  if (avatarUrl) {
+    return (
+      /* eslint-disable-next-line @next/next/no-img-element */
+      <img
+        src={avatarUrl}
+        alt={name}
+        className={`${sizeClasses} shrink-0 rounded-full object-cover shadow-sm ring-2 ring-white`}
+      />
+    );
+  }
 
   return (
     <div

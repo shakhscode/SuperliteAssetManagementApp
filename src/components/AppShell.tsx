@@ -4,20 +4,19 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Box,
   CheckCircle2,
   ChevronRight,
+  Database,
   Info,
-  LayoutDashboard,
   LogOut,
   Menu,
   PackageSearch,
-  ShieldCheck,
   UserCog,
   Users,
   X,
   AlertCircle,
 } from "lucide-react";
+import { AppLogo } from "@/components/AppLogo";
 import { useAppStore } from "@/context/AppStoreContext";
 import { InitialsAvatar } from "@/components/RoleBadge";
 
@@ -30,10 +29,10 @@ interface AppShellProps {
 
 const NAV_ITEMS = [
   {
-    href: "/dashboard",
-    label: "Dashboard",
-    icon: LayoutDashboard,
-    description: "KPIs & tracking overview",
+    href: "/dashboard/assets",
+    label: "Assets & Tracking",
+    icon: PackageSearch,
+    description: "Inventory & assignments",
   },
   {
     href: "/dashboard/users",
@@ -42,10 +41,10 @@ const NAV_ITEMS = [
     description: "Directory, profiles & RBAC",
   },
   {
-    href: "/dashboard/assets",
-    label: "Assets & Tracking",
-    icon: PackageSearch,
-    description: "Inventory & assignments",
+    href: "/dashboard/masters",
+    label: "Master Data",
+    icon: Database,
+    description: "Departments, types & titles",
   },
   {
     href: "/dashboard/admin-profile",
@@ -90,16 +89,14 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
     <div className="flex h-full flex-col bg-slate-950 text-slate-200">
       {/* Brand */}
       <div className="flex items-center justify-between px-5 py-5 border-b border-white/10">
-        <Link href="/dashboard" className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-500/20">
-            <Box className="h-5 w-5" />
-          </div>
+        <Link href="/dashboard/assets" className="flex items-center gap-3">
+          <AppLogo size="sm" />
           <div>
-            <span className="block text-sm font-semibold text-white tracking-tight">
-              Superlite
+            <span className="block text-sm font-semibold text-white tracking-tight leading-snug">
+              Superlite Assets Tracking
             </span>
-            <span className="block text-[11px] font-medium text-indigo-300">
-              Asset Tracker
+            <span className="block text-[10px] font-medium text-indigo-300 leading-tight mt-0.5">
+              Keep Tracks of Every Asset Seamlessly.
             </span>
           </div>
         </Link>
@@ -119,10 +116,7 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
           Workspace
         </div>
         {NAV_ITEMS.map((item) => {
-          const active =
-            item.href === "/dashboard"
-              ? pathname === "/dashboard"
-              : pathname.startsWith(item.href);
+          const active = pathname.startsWith(item.href);
           const Icon = item.icon;
           return (
             <Link
@@ -170,6 +164,7 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
           <InitialsAvatar
             name={store.adminProfile.fullName}
             color={store.adminProfile.avatarColor}
+            avatarUrl={store.adminProfile.avatarUrl}
             size="sm"
           />
           <div className="min-w-0 flex-1">
@@ -243,26 +238,6 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
 
             <div className="flex items-center gap-3 shrink-0">
               {actions}
-              <Link
-                href="/dashboard/admin-profile"
-                className="hidden sm:flex items-center gap-2.5 rounded-full border border-slate-200 bg-white pl-1.5 pr-3 py-1 hover:border-indigo-300 hover:bg-indigo-50/40 transition"
-                title="Edit Admin Profile"
-              >
-                <InitialsAvatar
-                  name={store.adminProfile.fullName}
-                  color={store.adminProfile.avatarColor}
-                  size="sm"
-                />
-                <div className="text-left leading-tight">
-                  <span className="block text-xs font-semibold text-slate-800">
-                    {store.adminProfile.fullName}
-                  </span>
-                  <span className="flex items-center gap-1 text-[10px] text-indigo-600 font-medium">
-                    <ShieldCheck className="h-3 w-3" />
-                    Edit Admin Profile
-                  </span>
-                </div>
-              </Link>
             </div>
           </div>
         </header>

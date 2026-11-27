@@ -3,9 +3,10 @@ import "./globals.css";
 import { AppStoreProvider } from "@/context/AppStoreContext";
 
 export const metadata: Metadata = {
-  title: "Superlite — Enterprise Asset Management & Tracking",
+  title:
+    "Superlite Assets Tracking — Keep Tracks of Every Asset Seamlessly.",
   description:
-    "Admin-first asset tracking, lifecycle management, user directory, and role-based access control platform.",
+    "Keep Tracks of Every Asset Seamlessly. Admin-first asset tracking, user directory, and role-based access control.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

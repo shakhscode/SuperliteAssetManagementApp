@@ -6,8 +6,25 @@ export type PermissionKey =
   | "users.view"
   | "users.manage"
   | "roles.manage"
+  | "masters.manage"
   | "admin.profile"
   | "reports.export";
+
+export type MasterCategoryKey =
+  | "companies"
+  | "departments"
+  | "jobDesignations"
+  | "assetTypes"
+  | "locations";
+
+export interface MasterData {
+  companies: string[];
+  departments: string[];
+  jobDesignations: string[];
+  assetTypes: string[];
+  locations: string[];
+  appLogoUrl?: string;
+}
 
 export interface RoleDefinition {
   id: string;
@@ -18,7 +35,7 @@ export interface RoleDefinition {
   permissions: PermissionKey[];
 }
 
-export type UserStatus = "Active" | "Invited" | "Suspended";
+export type UserStatus = "Active" | "Closed";
 
 export interface UserProfile {
   id: string;
@@ -26,12 +43,14 @@ export interface UserProfile {
   fullName: string;
   email: string;
   phone: string;
+  company: string;
   jobTitle: string;
   department: string;
   location: string;
   roleId: string;
   status: UserStatus;
   avatarColor: string;
+  avatarUrl?: string;
   bio: string;
   lastActive: string;
   createdAt: string;
@@ -48,6 +67,7 @@ export interface AdminProfile {
   location: string;
   organization: string;
   avatarColor: string;
+  avatarUrl?: string;
   bio: string;
   twoFactorEnabled: boolean;
   sessionTimeoutMinutes: number;
@@ -61,13 +81,7 @@ export type AssetStatus =
   | "In Maintenance"
   | "Retired";
 
-export type AssetCategory =
-  | "Laptops & Workstations"
-  | "Monitors & Displays"
-  | "Network & Servers"
-  | "Mobile & Tablets"
-  | "Office Equipment"
-  | "Software Licenses";
+export type AssetCategory = string;
 
 export interface AssetItem {
   id: string;
@@ -101,5 +115,6 @@ export interface AppStoreData {
   roles: RoleDefinition[];
   users: UserProfile[];
   assets: AssetItem[];
+  masters: MasterData;
   activities: AssetActivity[];
 }
