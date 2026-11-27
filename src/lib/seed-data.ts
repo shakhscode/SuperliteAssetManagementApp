@@ -457,6 +457,12 @@ export const INITIAL_STORE_DATA: AppStoreData = {
       "Office Equipment",
       "Software Licenses",
     ],
+    assetStatuses: [
+      "Assigned",
+      "Available",
+      "In Maintenance",
+      "Retired",
+    ],
     locations: [
       "San Francisco HQ",
       "New York Hub",

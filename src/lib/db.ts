@@ -104,8 +104,22 @@ const CREATE_TABLE_STATEMENTS = [
     warranty_until VARCHAR(32) NOT NULL DEFAULT '',
     purchase_value DOUBLE NOT NULL DEFAULT 0,
     condition_label VARCHAR(64) NOT NULL DEFAULT 'Excellent',
+    image_url MEDIUMTEXT NULL,
     notes TEXT NULL,
     updated_at VARCHAR(32) NOT NULL DEFAULT ''
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  `CREATE TABLE IF NOT EXISTS asset_history (
+    id VARCHAR(64) PRIMARY KEY,
+    asset_id VARCHAR(64) NOT NULL,
+    event_type VARCHAR(32) NOT NULL DEFAULT 'edited',
+    title VARCHAR(191) NOT NULL,
+    status_label VARCHAR(191) NOT NULL DEFAULT '',
+    assigned_to_name VARCHAR(191) NOT NULL DEFAULT '',
+    location VARCHAR(191) NOT NULL DEFAULT '',
+    remark TEXT NULL,
+    actor_name VARCHAR(191) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_asset_history_asset_id (asset_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   `CREATE TABLE IF NOT EXISTS master_entries (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -129,10 +143,68 @@ const CREATE_TABLE_STATEMENTS = [
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
+async function runAutoMigrations(pool: Pool) {
+  const [imageColRows] = await pool.query<mysql.RowDataPacket[]>(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'assets'
+       AND COLUMN_NAME = 'image_url'`
+  );
+  if (imageColRows.length === 0) {
+    await pool.query("ALTER TABLE assets ADD COLUMN image_url MEDIUMTEXT NULL");
+  }
+
+  const [statusMasterRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT id FROM master_entries WHERE category = 'assetStatuses' LIMIT 1"
+  );
+  if (statusMasterRows.length === 0) {
+    for (const value of INITIAL_STORE_DATA.masters.assetStatuses) {
+      await pool.query(
+        "INSERT IGNORE INTO master_entries (category, value) VALUES ('assetStatuses', ?)",
+        [value]
+      );
+    }
+  }
+
+  // Ensure every existing asset has at least an initial creation history record
+  const [assetsWithoutHistory] = await pool.query<mysql.RowDataPacket[]>(
+    `SELECT a.id, a.status, a.location, a.notes, u.full_name AS assigned_name
+     FROM assets a
+     LEFT JOIN users u ON u.id = a.assigned_user_id
+     LEFT JOIN asset_history h ON h.asset_id = a.id
+     WHERE h.id IS NULL`
+  );
+  if (assetsWithoutHistory.length > 0) {
+    const [adminRows] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT full_name FROM admin_profiles LIMIT 1"
+    );
+    const actorName = String(adminRows[0]?.full_name || "Administrator");
+    for (const row of assetsWithoutHistory) {
+      await pool.query(
+        `INSERT INTO asset_history
+          (id, asset_id, event_type, title, status_label, assigned_to_name, location, remark, actor_name)
+         VALUES (?, ?, 'created', 'Asset Created', ?, ?, ?, ?, ?)`,
+        [
+          `hist-${row.id}-init`,
+          row.id,
+          String(row.status ?? ""),
+          row.assigned_name ? String(row.assigned_name) : "",
+          String(row.location ?? ""),
+          row.notes ? String(row.notes) : "Initial asset record.",
+          actorName,
+        ]
+      );
+    }
+  }
+}
+
 async function initSchemaAndSeed(pool: Pool) {
   for (const sql of CREATE_TABLE_STATEMENTS) {
     await pool.query(sql);
   }
+
+  await runAutoMigrations(pool);
 
   const [adminRows] = await pool.query<mysql.RowDataPacket[]>(
     "SELECT id FROM admin_profiles LIMIT 1"
@@ -214,8 +286,8 @@ async function initSchemaAndSeed(pool: Pool) {
     for (const asset of INITIAL_STORE_DATA.assets) {
       await conn.query(
         `INSERT INTO assets
-          (id, asset_tag, name, category, serial_number, status, assigned_user_id, location, purchase_date, warranty_until, purchase_value, condition_label, notes, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (id, asset_tag, name, category, serial_number, status, assigned_user_id, location, purchase_date, warranty_until, purchase_value, condition_label, image_url, notes, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           asset.id,
           asset.assetTag,
@@ -229,6 +301,7 @@ async function initSchemaAndSeed(pool: Pool) {
           asset.warrantyUntil,
           asset.purchaseValue,
           asset.condition,
+          asset.imageUrl ?? null,
           asset.notes,
           asset.updatedAt,
         ]
@@ -240,6 +313,7 @@ async function initSchemaAndSeed(pool: Pool) {
       "departments",
       "jobDesignations",
       "assetTypes",
+      "assetStatuses",
       "locations",
     ] as const;
 

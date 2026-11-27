@@ -2,6 +2,7 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import {
+  Activity,
   Briefcase,
   Building,
   Building2,
@@ -67,6 +68,15 @@ const MASTER_TABS: {
       "Hardware & license classifications used when registering and filtering assets.",
     placeholder: "e.g. Audio & Conferencing Gear",
     icon: Layers,
+  },
+  {
+    key: "assetStatuses",
+    label: "Asset Status",
+    singular: "Asset Status",
+    description:
+      "Lifecycle statuses available when registering or tracking assets.",
+    placeholder: "e.g. Under Audit",
+    icon: Activity,
   },
   {
     key: "locations",
@@ -135,6 +145,10 @@ export default function MasterDataPage() {
     }
     if (category === "assetTypes") {
       const count = store.assets.filter((a) => a.category === value).length;
+      return `${count} ${count === 1 ? "asset" : "assets"}`;
+    }
+    if (category === "assetStatuses") {
+      const count = store.assets.filter((a) => a.status === value).length;
       return `${count} ${count === 1 ? "asset" : "assets"}`;
     }
     const userCount = store.users.filter((u) => u.location === value).length;
@@ -280,7 +294,7 @@ export default function MasterDataPage() {
       </div>
 
       {/* Category Selector Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
         {MASTER_TABS.map((tab) => {
           const Icon = tab.icon;
           const active = tab.key === activeKey;

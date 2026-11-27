@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/auth";
+import { generateAssetId } from "@/lib/asset-id";
 import { ensureDatabaseReady } from "@/lib/db";
-import { insertActivity, loadFullStoreData } from "@/lib/store-queries";
+import {
+  insertActivity,
+  insertAssetHistory,
+  loadFullStoreData,
+} from "@/lib/store-queries";
 import { AssetItem } from "@/types/management";
 
 export async function POST(request: Request) {
@@ -13,9 +18,9 @@ export async function POST(request: Request) {
       AssetItem,
       "id" | "updatedAt"
     >;
-    if (!input.assetTag?.trim() || !input.name?.trim()) {
+    if (!input.name?.trim()) {
       return NextResponse.json(
-        { error: "Asset tag and asset name are required." },
+        { error: "Asset name is required." },
         { status: 400 }
       );
     }
@@ -25,16 +30,21 @@ export async function POST(request: Request) {
     const id = `ast-${Date.now().toString().slice(-6)}`;
     const updatedAt = new Date().toISOString().slice(0, 10);
 
+    let assetId = (input.assetTag ?? "").trim() || generateAssetId();
+    if (current.assets.some((a) => a.assetTag === assetId)) {
+      assetId = `${generateAssetId()}_${Math.floor(10 + Math.random() * 90)}`;
+    }
+
     await pool.query(
       `INSERT INTO assets
-        (id, asset_tag, name, category, serial_number, status, assigned_user_id, location, purchase_date, warranty_until, purchase_value, condition_label, notes, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, asset_tag, name, category, serial_number, status, assigned_user_id, location, purchase_date, warranty_until, purchase_value, condition_label, image_url, notes, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
-        input.assetTag.trim(),
+        assetId,
         input.name.trim(),
         input.category,
-        input.serialNumber ?? "",
+        (input.serialNumber ?? "").trim(),
         input.status,
         input.assignedUserId || null,
         input.location ?? "",
@@ -42,18 +52,34 @@ export async function POST(request: Request) {
         input.warrantyUntil ?? "",
         Number(input.purchaseValue ?? 0),
         input.condition ?? "Excellent",
+        input.imageUrl ?? null,
         input.notes ?? "",
         updatedAt,
       ]
     );
 
+    const assigneeName = input.assignedUserId
+      ? current.users.find((u) => u.id === input.assignedUserId)?.fullName ?? ""
+      : "";
+
+    await insertAssetHistory(pool, {
+      assetId: id,
+      eventType: "created",
+      title: "Asset Created",
+      statusLabel: input.status,
+      assignedToName: assigneeName,
+      location: input.location ?? "",
+      remark: input.notes ?? "",
+      actorName: current.adminProfile.fullName,
+    });
+
     await insertActivity(
       pool,
       current.adminProfile.fullName,
       "Registered Asset",
-      `${input.assetTag.trim()} (${input.name.trim()})`,
+      `${assetId} (${input.name.trim()})`,
       "asset",
-      `Status: ${input.status} • Location: ${input.location}`
+      `Status: ${input.status}${input.location ? ` • Location: ${input.location}` : ""}`
     );
 
     const store = await loadFullStoreData(pool);

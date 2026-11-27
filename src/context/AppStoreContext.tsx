@@ -72,7 +72,13 @@ interface AppStoreContextValue {
   ) => Promise<ActionResult>;
   updateAsset: (
     id: string,
-    updates: Partial<AssetItem>
+    updates: Partial<AssetItem> & {
+      historyMeta?: {
+        eventType: "edited" | "status" | "transition";
+        title?: string;
+        remark?: string;
+      };
+    }
   ) => Promise<ActionResult>;
   deleteAsset: (id: string) => Promise<ActionResult>;
   addMasterItem: (
@@ -364,10 +370,19 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateAsset = useCallback(
-    async (id: string, updates: Partial<AssetItem>) => {
+    async (
+      id: string,
+      updates: Partial<AssetItem> & {
+        historyMeta?: {
+          eventType: "edited" | "status" | "transition";
+          title?: string;
+          remark?: string;
+        };
+      }
+    ) => {
       return runMutation(`/api/assets/${id}`, "PUT", updates, {
         title: "Asset updated",
-        description: "Tracking status and custody saved.",
+        description: "Tracking status and history saved.",
       });
     },
     [runMutation]

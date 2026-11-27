@@ -61,8 +61,23 @@ CREATE TABLE IF NOT EXISTS assets (
   warranty_until VARCHAR(32) NOT NULL DEFAULT '',
   purchase_value DOUBLE NOT NULL DEFAULT 0,
   condition_label VARCHAR(64) NOT NULL DEFAULT 'Excellent',
+  image_url MEDIUMTEXT NULL,
   notes TEXT NULL,
   updated_at VARCHAR(32) NOT NULL DEFAULT ''
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS asset_history (
+  id VARCHAR(64) PRIMARY KEY,
+  asset_id VARCHAR(64) NOT NULL,
+  event_type VARCHAR(32) NOT NULL DEFAULT 'edited',
+  title VARCHAR(191) NOT NULL,
+  status_label VARCHAR(191) NOT NULL DEFAULT '',
+  assigned_to_name VARCHAR(191) NOT NULL DEFAULT '',
+  location VARCHAR(191) NOT NULL DEFAULT '',
+  remark TEXT NULL,
+  actor_name VARCHAR(191) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_asset_history_asset_id (asset_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS master_entries (

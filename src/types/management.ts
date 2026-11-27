@@ -15,6 +15,7 @@ export type MasterCategoryKey =
   | "departments"
   | "jobDesignations"
   | "assetTypes"
+  | "assetStatuses"
   | "locations";
 
 export interface MasterData {
@@ -22,6 +23,7 @@ export interface MasterData {
   departments: string[];
   jobDesignations: string[];
   assetTypes: string[];
+  assetStatuses: string[];
   locations: string[];
   appLogoUrl?: string;
 }
@@ -75,13 +77,22 @@ export interface AdminProfile {
   lastLoginAt: string;
 }
 
-export type AssetStatus =
-  | "Assigned"
-  | "Available"
-  | "In Maintenance"
-  | "Retired";
+export type AssetStatus = string;
 
 export type AssetCategory = string;
+
+export interface AssetHistoryEntry {
+  id: string;
+  assetId: string;
+  eventType: "created" | "edited" | "status" | "transition";
+  title: string;
+  statusLabel: string;
+  assignedToName: string;
+  location: string;
+  remark: string;
+  actorName: string;
+  createdAt: string;
+}
 
 export interface AssetItem {
   id: string;
@@ -96,8 +107,10 @@ export interface AssetItem {
   warrantyUntil: string;
   purchaseValue: number;
   condition: "Excellent" | "Good" | "Fair" | "Needs Service";
+  imageUrl?: string;
   notes: string;
   updatedAt: string;
+  history?: AssetHistoryEntry[];
 }
 
 export interface AssetActivity {

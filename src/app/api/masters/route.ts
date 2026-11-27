@@ -9,6 +9,7 @@ const VALID_CATEGORIES = new Set<MasterCategoryKey>([
   "departments",
   "jobDesignations",
   "assetTypes",
+  "assetStatuses",
   "locations",
 ]);
 
@@ -144,6 +145,11 @@ export async function PUT(request: Request) {
           "UPDATE assets SET category = ? WHERE category = ?",
           [trimmed, oldValue]
         );
+      } else if (category === "assetStatuses") {
+        await conn.query("UPDATE assets SET status = ? WHERE status = ?", [
+          trimmed,
+          oldValue,
+        ]);
       } else if (category === "locations") {
         await conn.query(
           "UPDATE admin_profiles SET location = ? WHERE location = ?",
@@ -207,6 +213,7 @@ export async function DELETE(request: Request) {
     });
     const inUseByAsset = current.assets.some((a) => {
       if (category === "assetTypes") return a.category === value;
+      if (category === "assetStatuses") return a.status === value;
       if (category === "locations") return a.location === value;
       return false;
     });

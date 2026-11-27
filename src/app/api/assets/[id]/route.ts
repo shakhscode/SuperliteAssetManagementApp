@@ -1,8 +1,20 @@
 import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/auth";
 import { ensureDatabaseReady } from "@/lib/db";
-import { insertActivity, loadFullStoreData } from "@/lib/store-queries";
-import { AssetItem } from "@/types/management";
+import {
+  insertActivity,
+  insertAssetHistory,
+  loadFullStoreData,
+} from "@/lib/store-queries";
+import { AssetHistoryEntry, AssetItem } from "@/types/management";
+
+interface UpdateAssetBody extends Partial<AssetItem> {
+  historyMeta?: {
+    eventType?: AssetHistoryEntry["eventType"];
+    title?: string;
+    remark?: string;
+  };
+}
 
 export async function PUT(
   request: Request,
@@ -13,7 +25,8 @@ export async function PUT(
 
   try {
     const { id } = await params;
-    const updates = (await request.json()) as Partial<AssetItem>;
+    const body = (await request.json()) as UpdateAssetBody;
+    const { historyMeta, ...updates } = body;
     const pool = await ensureDatabaseReady();
     const current = await loadFullStoreData(pool);
     const existing = current.assets.find((a) => a.id === id);
@@ -27,7 +40,7 @@ export async function PUT(
 
     await pool.query(
       `UPDATE assets
-       SET asset_tag = ?, name = ?, category = ?, serial_number = ?, status = ?, assigned_user_id = ?, location = ?, purchase_date = ?, warranty_until = ?, purchase_value = ?, condition_label = ?, notes = ?, updated_at = ?
+       SET asset_tag = ?, name = ?, category = ?, serial_number = ?, status = ?, assigned_user_id = ?, location = ?, purchase_date = ?, warranty_until = ?, purchase_value = ?, condition_label = ?, image_url = ?, notes = ?, updated_at = ?
        WHERE id = ?`,
       [
         nextAsset.assetTag,
@@ -41,6 +54,7 @@ export async function PUT(
         nextAsset.warrantyUntil,
         Number(nextAsset.purchaseValue ?? 0),
         nextAsset.condition,
+        nextAsset.imageUrl ?? null,
         nextAsset.notes ?? "",
         updatedAt,
         id,
@@ -48,17 +62,38 @@ export async function PUT(
     );
 
     const assignee = nextAsset.assignedUserId
-      ? current.users.find((u) => u.id === nextAsset.assignedUserId)?.fullName
-      : null;
+      ? current.users.find((u) => u.id === nextAsset.assignedUserId)?.fullName ?? ""
+      : "";
+
+    const eventType: AssetHistoryEntry["eventType"] =
+      historyMeta?.eventType ?? "edited";
+    const defaultTitle =
+      eventType === "transition"
+        ? "Asset Transition"
+        : eventType === "status"
+        ? "Status Changed"
+        : "Asset Edited";
+
+    await insertAssetHistory(pool, {
+      assetId: id,
+      eventType,
+      title: historyMeta?.title?.trim() || defaultTitle,
+      statusLabel: nextAsset.status,
+      assignedToName: assignee,
+      location: nextAsset.location ?? "",
+      remark: historyMeta?.remark ?? nextAsset.notes ?? "",
+      actorName: current.adminProfile.fullName,
+    });
+
     await insertActivity(
       pool,
       current.adminProfile.fullName,
-      "Updated Asset",
+      historyMeta?.title?.trim() || "Updated Asset",
       `${nextAsset.assetTag} (${nextAsset.name})`,
       "asset",
       assignee
         ? `${nextAsset.status} • Assigned to ${assignee}`
-        : `${nextAsset.status} • ${nextAsset.location}`
+        : `${nextAsset.status}${nextAsset.location ? ` • ${nextAsset.location}` : ""}`
     );
 
     const store = await loadFullStoreData(pool);
@@ -87,6 +122,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Asset not found." }, { status: 404 });
     }
 
+    await pool.query("DELETE FROM asset_history WHERE asset_id = ?", [id]);
     await pool.query("DELETE FROM assets WHERE id = ?", [id]);
     await insertActivity(
       pool,

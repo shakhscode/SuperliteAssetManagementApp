@@ -24,6 +24,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { AvatarPicker, BADGE_COLORS } from "@/components/AvatarPicker";
 import { JobDesignationCombobox } from "@/components/JobDesignationCombobox";
+import { RegisterAssetModal } from "@/components/RegisterAssetModal";
 import {
   AssetStatusBadge,
   InitialsAvatar,
@@ -99,6 +100,11 @@ export default function UsersAndRolesPage() {
 
   // Edit User Drawer state
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
+
+  // Assign New Asset Modal state (triggered from + icon on a user row)
+  const [assignAssetForUserId, setAssignAssetForUserId] = useState<
+    string | null
+  >(null);
 
   // Add / Edit Role Modal state
   const [roleModalMode, setRoleModalMode] = useState<"create" | "edit" | null>(
@@ -522,7 +528,7 @@ export default function UsersAndRolesPage() {
                   <th className="py-3.5 pl-5 pr-3">User Profile</th>
                   <th className="py-3.5 px-3">Department / Company / Location</th>
                   <th className="py-3.5 px-3">Assigned Role</th>
-                  <th className="py-3.5 px-3">Tracked Assets</th>
+                  <th className="py-3.5 px-3">Assigned Assets</th>
                   <th className="py-3.5 px-3">Status</th>
                   <th className="py-3.5 pl-3 pr-5 text-right">Actions</th>
                 </tr>
@@ -603,6 +609,18 @@ export default function UsersAndRolesPage() {
                             className="inline-flex items-center justify-center rounded-full p-1 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer"
                           >
                             <Info className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setAssignAssetForUserId(user.id);
+                            }}
+                            title={`Assign new asset to ${user.fullName}`}
+                            aria-label={`Assign new asset to ${user.fullName}`}
+                            className="inline-flex items-center justify-center rounded-full bg-indigo-50 p-1 text-indigo-600 hover:bg-indigo-600 hover:text-white transition cursor-pointer"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </td>
@@ -1327,7 +1345,7 @@ export default function UsersAndRolesPage() {
                             </span>
                           </div>
                           <span className="font-medium text-indigo-600">
-                            ${asset.purchaseValue.toLocaleString()}
+                            ₹{asset.purchaseValue.toLocaleString("en-IN")}
                           </span>
                         </li>
                       ))}
@@ -1511,6 +1529,14 @@ export default function UsersAndRolesPage() {
             );
           })()}
         </div>
+      )}
+
+      {/* MODAL: ASSIGN NEW ASSET TO USER */}
+      {assignAssetForUserId && (
+        <RegisterAssetModal
+          initialAssignedUserId={assignAssetForUserId}
+          onClose={() => setAssignAssetForUserId(null)}
+        />
       )}
 
       {/* MODAL: CREATE / EDIT ROLE */}

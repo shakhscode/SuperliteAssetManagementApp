@@ -3,6 +3,7 @@ import {
   AdminProfile,
   AppStoreData,
   AssetActivity,
+  AssetHistoryEntry,
   AssetItem,
   MasterCategoryKey,
   MasterData,
@@ -98,6 +99,37 @@ export async function loadFullStoreData(
     createdAt: u.created_at,
   }));
 
+  const [historyRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT * FROM asset_history ORDER BY created_at DESC, id DESC"
+  );
+  const historyByAsset = new Map<string, AssetHistoryEntry[]>();
+  for (const h of historyRows) {
+    const assetId = String(h.asset_id);
+    const list = historyByAsset.get(assetId) ?? [];
+    list.push({
+      id: String(h.id),
+      assetId,
+      eventType: (h.event_type ?? "edited") as AssetHistoryEntry["eventType"],
+      title: String(h.title ?? "Updated"),
+      statusLabel: String(h.status_label ?? ""),
+      assignedToName: String(h.assigned_to_name ?? ""),
+      location: String(h.location ?? ""),
+      remark: String(h.remark ?? ""),
+      actorName: String(h.actor_name ?? ""),
+      createdAt:
+        h.created_at instanceof Date
+          ? h.created_at.toLocaleString("en-IN", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : String(h.created_at ?? ""),
+    });
+    historyByAsset.set(assetId, list);
+  }
+
   const [assetRows] = await pool.query<mysql.RowDataPacket[]>(
     "SELECT * FROM assets ORDER BY updated_at DESC, asset_tag ASC"
   );
@@ -114,8 +146,10 @@ export async function loadFullStoreData(
     warrantyUntil: ast.warranty_until ?? "",
     purchaseValue: Number(ast.purchase_value ?? 0),
     condition: ast.condition_label as AssetItem["condition"],
+    imageUrl: ast.image_url ?? undefined,
     notes: ast.notes ?? "",
     updatedAt: ast.updated_at ?? "",
+    history: historyByAsset.get(String(ast.id)) ?? [],
   }));
 
   const [masterRows] = await pool.query<mysql.RowDataPacket[]>(
@@ -126,6 +160,7 @@ export async function loadFullStoreData(
     departments: [],
     jobDesignations: [],
     assetTypes: [],
+    assetStatuses: [],
     locations: [],
   };
   for (const row of masterRows) {
@@ -184,6 +219,38 @@ export async function insertActivity(
     `INSERT INTO activities (id, timestamp_label, actor_name, action, target_name, category, detail)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [id, timestamp, actorName, action, targetName, category, detail]
+  );
+}
+
+export async function insertAssetHistory(
+  pool: Pool,
+  entry: {
+    assetId: string;
+    eventType: AssetHistoryEntry["eventType"];
+    title: string;
+    statusLabel: string;
+    assignedToName: string;
+    location: string;
+    remark: string;
+    actorName: string;
+  }
+) {
+  const id = `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  await pool.query(
+    `INSERT INTO asset_history
+      (id, asset_id, event_type, title, status_label, assigned_to_name, location, remark, actor_name)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      entry.assetId,
+      entry.eventType,
+      entry.title,
+      entry.statusLabel,
+      entry.assignedToName,
+      entry.location,
+      entry.remark,
+      entry.actorName,
+    ]
   );
 }
 
