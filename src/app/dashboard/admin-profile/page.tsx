@@ -24,10 +24,12 @@ import { resizeImageToDataUrl } from "@/lib/image-utils";
 import { AdminProfile } from "@/types/management";
 
 export default function AdminProfilePage() {
-  const { store, updateAdminProfile, pushToast } = useAppStore();
+  const { store, updateAdminProfile, updateAdminPassword, pushToast } =
+    useAppStore();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState<Partial<AdminProfile>>({});
+  const [currentPassword, setCurrentPassword] = useState("");
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -38,9 +40,9 @@ export default function AdminProfilePage() {
     ...draft,
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateAdminProfile({
+    const res = await updateAdminProfile({
       fullName: form.fullName,
       displayTitle: form.displayTitle,
       email: form.email,
@@ -52,7 +54,9 @@ export default function AdminProfilePage() {
       bio: form.bio,
       sessionTimeoutMinutes: form.sessionTimeoutMinutes,
     });
-    setDraft({});
+    if (res.ok) {
+      setDraft({});
+    }
   };
 
   const handlePictureChange = async (
@@ -88,8 +92,16 @@ export default function AdminProfilePage() {
     updateAdminProfile({ avatarUrl: undefined });
   };
 
-  const handleUpdatePassword = (e: React.FormEvent) => {
+  const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentPassword) {
+      pushToast({
+        title: "Current password required",
+        description: "Please enter your current administrator password.",
+        variant: "error",
+      });
+      return;
+    }
     if (newPassword.length < 6) {
       pushToast({
         title: "Password too short",
@@ -106,9 +118,12 @@ export default function AdminProfilePage() {
       });
       return;
     }
-    updateAdminProfile({ password: newPassword });
-    setNewPassword("");
-    setConfirmPassword("");
+    const res = await updateAdminPassword(currentPassword, newPassword);
+    if (res.ok) {
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    }
   };
 
   return (
@@ -415,9 +430,11 @@ export default function AdminProfilePage() {
                 <input
                   id="current-admin-password"
                   type={showCurrentPassword ? "text" : "password"}
-                  readOnly
-                  value={store.adminProfile.password}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-10 py-2.5 text-sm font-mono text-slate-800 focus:outline-none"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Enter current password"
+                  className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-10 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
                 />
                 <button
                   type="button"

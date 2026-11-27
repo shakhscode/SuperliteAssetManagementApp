@@ -240,7 +240,7 @@ export default function UsersAndRolesPage() {
     setShowAddUser(true);
   };
 
-  const handleCreateUser = (e: React.FormEvent) => {
+  const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUserForm.fullName.trim() || !newUserForm.phone.trim()) {
       pushToast({
@@ -259,14 +259,16 @@ export default function UsersAndRolesPage() {
       });
       return;
     }
-    addUser({
+    const res = await addUser({
       ...newUserForm,
       avatarColor: newUserForm.avatarColor || "#4F46E5",
     });
-    setShowAddUser(false);
+    if (res.ok) {
+      setShowAddUser(false);
+    }
   };
 
-  const handleSaveEditedUser = (e: React.FormEvent) => {
+  const handleSaveEditedUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
     if (!editingUser.fullName.trim() || !editingUser.phone.trim()) {
@@ -286,11 +288,13 @@ export default function UsersAndRolesPage() {
       });
       return;
     }
-    updateUserProfile(editingUser.id, {
+    const res = await updateUserProfile(editingUser.id, {
       ...editingUser,
       avatarColor: editingUser.avatarColor || "#4F46E5",
     });
-    setEditingUser(null);
+    if (res.ok) {
+      setEditingUser(null);
+    }
   };
 
   const openCreateRoleModal = () => {
@@ -323,36 +327,32 @@ export default function UsersAndRolesPage() {
     }));
   };
 
-  const handleSaveRole = (e: React.FormEvent) => {
+  const handleSaveRole = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!roleForm.name.trim()) return;
-    if (roleModalMode === "create") {
-      addRole({
-        name: roleForm.name.trim(),
-        description: roleForm.description.trim(),
-        color: roleForm.color,
-        permissions: roleForm.permissions,
-      });
-    } else if (roleModalMode === "edit" && roleForm.id) {
-      updateRole(roleForm.id, {
-        name: roleForm.name.trim(),
-        description: roleForm.description.trim(),
-        color: roleForm.color,
-        permissions: roleForm.permissions,
-      });
+    const res =
+      roleModalMode === "create"
+        ? await addRole({
+            name: roleForm.name.trim(),
+            description: roleForm.description.trim(),
+            color: roleForm.color,
+            permissions: roleForm.permissions,
+          })
+        : roleModalMode === "edit" && roleForm.id
+        ? await updateRole(roleForm.id, {
+            name: roleForm.name.trim(),
+            description: roleForm.description.trim(),
+            color: roleForm.color,
+            permissions: roleForm.permissions,
+          })
+        : { ok: false };
+    if (res.ok) {
+      setRoleModalMode(null);
     }
-    setRoleModalMode(null);
   };
 
-  const handleDeleteRole = (role: RoleDefinition) => {
-    const res = deleteRole(role.id);
-    if (!res.ok && res.error) {
-      pushToast({
-        title: "Cannot delete role",
-        description: res.error,
-        variant: "error",
-      });
-    }
+  const handleDeleteRole = async (role: RoleDefinition) => {
+    await deleteRole(role.id);
   };
 
   const selectedAddUserRole = roleMap.get(newUserForm.roleId);

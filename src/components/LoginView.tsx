@@ -23,12 +23,12 @@ export function LoginView() {
     }
   }, [hydrated, session, router]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
 
-    const result = login(email, password);
+    const result = await login(email, password);
     if (result.ok) {
       router.push("/dashboard/assets");
       return;

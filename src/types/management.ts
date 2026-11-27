@@ -61,7 +61,7 @@ export interface AdminProfile {
   fullName: string;
   displayTitle: string;
   email: string;
-  password: string;
+  password?: string;
   phone: string;
   department: string;
   location: string;

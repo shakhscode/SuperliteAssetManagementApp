@@ -96,21 +96,25 @@ function AssetsTrackingContent() {
     setShowAddModal(true);
   };
 
-  const handleCreateAsset = (e: React.FormEvent) => {
+  const handleCreateAsset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAsset.name.trim() || !newAsset.assetTag.trim()) return;
-    addAsset({
+    const res = await addAsset({
       ...newAsset,
       status: newAsset.assignedUserId ? "Assigned" : newAsset.status,
     });
-    setShowAddModal(false);
+    if (res.ok) {
+      setShowAddModal(false);
+    }
   };
 
-  const handleSaveAsset = (e: React.FormEvent) => {
+  const handleSaveAsset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingAsset) return;
-    updateAsset(editingAsset.id, editingAsset);
-    setEditingAsset(null);
+    const res = await updateAsset(editingAsset.id, editingAsset);
+    if (res.ok) {
+      setEditingAsset(null);
+    }
   };
 
   return (

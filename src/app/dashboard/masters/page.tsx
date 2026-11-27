@@ -142,18 +142,12 @@ export default function MasterDataPage() {
     return `${userCount} users • ${assetCount} assets`;
   };
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = addMasterItem(activeKey, newValue);
-    if (!res.ok && res.error) {
-      pushToast({
-        title: "Could not add entry",
-        description: res.error,
-        variant: "error",
-      });
-      return;
+    const res = await addMasterItem(activeKey, newValue);
+    if (res.ok) {
+      setNewValue("");
     }
-    setNewValue("");
   };
 
   const startEdit = (value: string) => {
@@ -161,29 +155,16 @@ export default function MasterDataPage() {
     setEditingText(value);
   };
 
-  const handleSaveEdit = (oldValue: string) => {
-    const res = updateMasterItem(activeKey, oldValue, editingText);
-    if (!res.ok && res.error) {
-      pushToast({
-        title: "Could not rename entry",
-        description: res.error,
-        variant: "error",
-      });
-      return;
+  const handleSaveEdit = async (oldValue: string) => {
+    const res = await updateMasterItem(activeKey, oldValue, editingText);
+    if (res.ok) {
+      setEditingItem(null);
+      setEditingText("");
     }
-    setEditingItem(null);
-    setEditingText("");
   };
 
-  const handleDelete = (value: string) => {
-    const res = deleteMasterItem(activeKey, value);
-    if (!res.ok && res.error) {
-      pushToast({
-        title: "Entry in use",
-        description: res.error,
-        variant: "error",
-      });
-    }
+  const handleDelete = async (value: string) => {
+    await deleteMasterItem(activeKey, value);
   };
 
   const handleLogoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {

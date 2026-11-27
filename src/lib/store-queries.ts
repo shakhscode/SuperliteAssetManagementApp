@@ -1,0 +1,206 @@
+import mysql, { Pool } from "mysql2/promise";
+import {
+  AdminProfile,
+  AppStoreData,
+  AssetActivity,
+  AssetItem,
+  MasterCategoryKey,
+  MasterData,
+  PermissionKey,
+  RoleDefinition,
+  UserProfile,
+} from "@/types/management";
+import { ensureDatabaseReady, isDatabaseConfigured } from "@/lib/db";
+
+export async function getPublicBranding(): Promise<{ appLogoUrl?: string }> {
+  if (!isDatabaseConfigured()) {
+    return {};
+  }
+  try {
+    const pool = await ensureDatabaseReady();
+    const [rows] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT setting_value FROM app_settings WHERE setting_key = 'app_logo_url' LIMIT 1"
+    );
+    const val = rows[0]?.setting_value;
+    return { appLogoUrl: typeof val === "string" && val ? val : undefined };
+  } catch {
+    return {};
+  }
+}
+
+export async function loadFullStoreData(
+  existingPool?: Pool
+): Promise<AppStoreData> {
+  const pool = existingPool ?? (await ensureDatabaseReady());
+
+  const [adminRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT * FROM admin_profiles LIMIT 1"
+  );
+  const a = adminRows[0];
+
+  const adminProfile: AdminProfile = {
+    id: a.id,
+    fullName: a.full_name,
+    displayTitle: a.display_title,
+    email: a.email,
+    phone: a.phone ?? "",
+    department: a.department ?? "",
+    location: a.location ?? "",
+    organization: a.organization ?? "",
+    avatarColor: a.avatar_color ?? "#4F46E5",
+    avatarUrl: a.avatar_url ?? undefined,
+    bio: a.bio ?? "",
+    twoFactorEnabled: Boolean(a.two_factor_enabled),
+    sessionTimeoutMinutes: Number(a.session_timeout_minutes ?? 60),
+    emailAlertsEnabled: Boolean(a.email_alerts_enabled),
+    lastLoginAt: a.last_login_at ?? "",
+  };
+
+  const [roleRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT * FROM roles ORDER BY is_system DESC, name ASC"
+  );
+  const roles: RoleDefinition[] = roleRows.map((r) => {
+    let perms: PermissionKey[] = [];
+    try {
+      perms = JSON.parse(r.permissions || "[]") as PermissionKey[];
+    } catch {
+      perms = [];
+    }
+    return {
+      id: r.id,
+      name: r.name,
+      description: r.description ?? "",
+      color: (r.color ?? "indigo") as RoleDefinition["color"],
+      isSystem: Boolean(r.is_system),
+      permissions: perms,
+    };
+  });
+
+  const [userRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT * FROM users ORDER BY created_at DESC, id DESC"
+  );
+  const users: UserProfile[] = userRows.map((u) => ({
+    id: u.id,
+    employeeId: u.employee_id,
+    fullName: u.full_name,
+    email: u.email ?? "",
+    phone: u.phone ?? "",
+    company: u.company ?? "",
+    jobTitle: u.job_title ?? "",
+    department: u.department ?? "",
+    location: u.location ?? "",
+    roleId: u.role_id,
+    status: u.status === "Closed" ? "Closed" : "Active",
+    avatarColor: u.avatar_color ?? "#4F46E5",
+    avatarUrl: u.avatar_url ?? undefined,
+    bio: u.bio ?? "",
+    lastActive: u.last_active ?? "",
+    createdAt: u.created_at,
+  }));
+
+  const [assetRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT * FROM assets ORDER BY updated_at DESC, asset_tag ASC"
+  );
+  const assets: AssetItem[] = assetRows.map((ast) => ({
+    id: ast.id,
+    assetTag: ast.asset_tag,
+    name: ast.name,
+    category: ast.category,
+    serialNumber: ast.serial_number ?? "",
+    status: ast.status as AssetItem["status"],
+    assignedUserId: ast.assigned_user_id ?? null,
+    location: ast.location ?? "",
+    purchaseDate: ast.purchase_date ?? "",
+    warrantyUntil: ast.warranty_until ?? "",
+    purchaseValue: Number(ast.purchase_value ?? 0),
+    condition: ast.condition_label as AssetItem["condition"],
+    notes: ast.notes ?? "",
+    updatedAt: ast.updated_at ?? "",
+  }));
+
+  const [masterRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT category, value FROM master_entries ORDER BY id ASC"
+  );
+  const masters: MasterData = {
+    companies: [],
+    departments: [],
+    jobDesignations: [],
+    assetTypes: [],
+    locations: [],
+  };
+  for (const row of masterRows) {
+    const cat = row.category as MasterCategoryKey;
+    if (cat in masters && typeof row.value === "string") {
+      masters[cat].push(row.value);
+    }
+  }
+
+  const [logoRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT setting_value FROM app_settings WHERE setting_key = 'app_logo_url' LIMIT 1"
+  );
+  if (logoRows[0]?.setting_value) {
+    masters.appLogoUrl = logoRows[0].setting_value;
+  }
+
+  const [activityRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT * FROM activities ORDER BY created_at DESC LIMIT 25"
+  );
+  const activities: AssetActivity[] = activityRows.map((act) => ({
+    id: act.id,
+    timestamp: act.timestamp_label,
+    actorName: act.actor_name,
+    action: act.action,
+    targetName: act.target_name,
+    category: act.category as AssetActivity["category"],
+    detail: act.detail ?? "",
+  }));
+
+  return {
+    adminProfile,
+    roles,
+    users,
+    assets,
+    masters,
+    activities,
+  };
+}
+
+export async function insertActivity(
+  pool: Pool,
+  actorName: string,
+  action: string,
+  targetName: string,
+  category: AssetActivity["category"],
+  detail: string
+) {
+  const id = `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const timestamp = new Date().toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  await pool.query(
+    `INSERT INTO activities (id, timestamp_label, actor_name, action, target_name, category, detail)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [id, timestamp, actorName, action, targetName, category, detail]
+  );
+}
+
+export async function ensureJobDesignationMaster(
+  pool: Pool,
+  designation: string
+) {
+  const trimmed = designation.trim();
+  if (!trimmed) return;
+  const [rows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT id FROM master_entries WHERE category = 'jobDesignations' AND LOWER(value) = LOWER(?) LIMIT 1",
+    [trimmed]
+  );
+  if (rows.length === 0) {
+    await pool.query(
+      "INSERT IGNORE INTO master_entries (category, value) VALUES ('jobDesignations', ?)",
+      [trimmed]
+    );
+  }
+}
