@@ -29,7 +29,7 @@ export function AppLogo({
       /* eslint-disable-next-line @next/next/no-img-element */
       <img
         src={logoUrl}
-        alt="Superlite Assets Tracking logo"
+        alt="Superlite Workspace logo"
         className={`${boxSizes} shrink-0 object-contain bg-white p-1 shadow-sm ring-1 ring-slate-200/80`}
       />
     );

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireAdminSession } from "@/lib/auth";
+import { requireAuthorizedSession } from "@/lib/auth";
 import { generateAssetId } from "@/lib/asset-id";
-import { ensureDatabaseReady } from "@/lib/db";
 import {
   insertActivity,
   insertAssetHistory,
@@ -10,7 +9,7 @@ import {
 import { AssetItem } from "@/types/management";
 
 export async function POST(request: Request) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("assets.create_edit");
   if (!auth.ok) return auth.response;
 
   try {
@@ -25,7 +24,18 @@ export async function POST(request: Request) {
       );
     }
 
-    const pool = await ensureDatabaseReady();
+    if (
+      auth.session.accountType !== "admin" &&
+      input.assignedUserId &&
+      !auth.session.permissions.includes("assets.assign")
+    ) {
+      return NextResponse.json(
+        { error: "You do not have permission to assign assets to users." },
+        { status: 403 }
+      );
+    }
+
+    const { pool, actorName } = auth;
     const current = await loadFullStoreData(pool);
     const id = `ast-${Date.now().toString().slice(-6)}`;
     const updatedAt = new Date().toISOString().slice(0, 10);
@@ -70,12 +80,12 @@ export async function POST(request: Request) {
       assignedToName: assigneeName,
       location: input.location ?? "",
       remark: input.notes ?? "",
-      actorName: current.adminProfile.fullName,
+      actorName,
     });
 
     await insertActivity(
       pool,
-      current.adminProfile.fullName,
+      actorName,
       "Registered Asset",
       `${assetId} (${input.name.trim()})`,
       "asset",

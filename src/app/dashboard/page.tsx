@@ -11,7 +11,7 @@ export default function DashboardRedirectPage() {
   useEffect(() => {
     if (!hydrated) return;
     router.replace(
-      session?.isAuthenticated ? "/dashboard/assets" : "/"
+      session?.isAuthenticated ? "/dashboard/blocks-calculator" : "/"
     );
   }, [hydrated, session, router]);
 

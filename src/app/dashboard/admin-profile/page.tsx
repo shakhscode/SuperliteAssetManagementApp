@@ -16,16 +16,27 @@ import {
   Trash2,
   UserCog,
 } from "lucide-react";
+import { AccessRestricted } from "@/components/AccessRestricted";
 import { AppShell } from "@/components/AppShell";
 import { JobDesignationCombobox } from "@/components/JobDesignationCombobox";
 import { InitialsAvatar } from "@/components/RoleBadge";
 import { useAppStore } from "@/context/AppStoreContext";
 import { resizeImageToDataUrl } from "@/lib/image-utils";
+import { hasPermission } from "@/lib/permissions";
 import { AdminProfile } from "@/types/management";
 
 export default function AdminProfilePage() {
-  const { store, updateAdminProfile, updateAdminPassword, pushToast } =
-    useAppStore();
+  const {
+    store,
+    session,
+    updateAdminProfile,
+    updateAdminPassword,
+    pushToast,
+  } = useAppStore();
+
+  const canViewAdminProfile =
+    session?.accountType === "admin" || hasPermission(session, "admin.profile");
+  const isRootAdmin = session?.accountType === "admin";
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState<Partial<AdminProfile>>({});
@@ -125,6 +136,20 @@ export default function AdminProfilePage() {
       setConfirmPassword("");
     }
   };
+
+  if (!canViewAdminProfile) {
+    return (
+      <AppShell
+        title="Admin Profile & Security"
+        subtitle="Edit your administrator identity, profile picture, contact details, and login credentials."
+      >
+        <AccessRestricted
+          section="Admin Profile"
+          roleName={session?.roleName}
+        />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
@@ -401,86 +426,54 @@ export default function AdminProfilePage() {
             </div>
           </form>
 
-          {/* Password Update Form */}
-          <form
-            onSubmit={handleUpdatePassword}
-            className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs space-y-4"
-          >
-            <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
-              <KeyRound className="h-5 w-5 text-indigo-600" />
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">
-                  Admin Login Password
-                </h3>
-                <p className="text-xs text-slate-500">
-                  View your current password or set a new administrator password.
-                </p>
+          {isRootAdmin ? (
+            /* Password Update Form (Administrator only — users cannot create/change passwords) */
+            <form
+              onSubmit={handleUpdatePassword}
+              className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs space-y-4"
+            >
+              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
+                <KeyRound className="h-5 w-5 text-indigo-600" />
+                <div>
+                  <h3 className="text-base font-semibold text-slate-900">
+                    Admin Login Password
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    View your current password or set a new administrator
+                    password.
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label
-                htmlFor="current-admin-password"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
-              >
-                Current Password
-              </label>
-              <div className="relative max-w-md">
-                <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <input
-                  id="current-admin-password"
-                  type={showCurrentPassword ? "text" : "password"}
-                  required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="Enter current password"
-                  className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-10 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowCurrentPassword((p) => !p)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  aria-label={
-                    showCurrentPassword
-                      ? "Hide current password"
-                      : "Show current password"
-                  }
+              <div>
+                <label
+                  htmlFor="current-admin-password"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
                 >
-                  {showCurrentPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  New Password
+                  Current Password
                 </label>
-                <div className="relative">
+                <div className="relative max-w-md">
                   <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                   <input
-                    type={showNewPassword ? "text" : "password"}
+                    id="current-admin-password"
+                    type={showCurrentPassword ? "text" : "password"}
                     required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
-                    className="w-full rounded-xl border border-slate-200 pl-10 pr-10 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-10 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
                   />
                   <button
                     type="button"
-                    onClick={() => setShowNewPassword((p) => !p)}
+                    onClick={() => setShowCurrentPassword((p) => !p)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                     aria-label={
-                      showNewPassword
-                        ? "Hide new password"
-                        : "Show new password"
+                      showCurrentPassword
+                        ? "Hide current password"
+                        : "Show current password"
                     }
                   >
-                    {showNewPassword ? (
+                    {showCurrentPassword ? (
                       <EyeOff className="h-4 w-4" />
                     ) : (
                       <Eye className="h-4 w-4" />
@@ -488,30 +481,70 @@ export default function AdminProfilePage() {
                   </button>
                 </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Confirm New Password
-                </label>
-                <input
-                  type={showNewPassword ? "text" : "password"}
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter new password"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-            </div>
 
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 transition cursor-pointer"
-              >
-                Update Password
-              </button>
+              <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    New Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    <input
+                      type={showNewPassword ? "text" : "password"}
+                      required
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full rounded-xl border border-slate-200 pl-10 pr-10 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((p) => !p)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      aria-label={
+                        showNewPassword
+                          ? "Hide new password"
+                          : "Show new password"
+                      }
+                    >
+                      {showNewPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Confirm New Password
+                  </label>
+                  <input
+                    type={showNewPassword ? "text" : "password"}
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 transition cursor-pointer"
+                >
+                  Update Password
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="rounded-2xl bg-slate-100/80 border border-slate-200 p-5 text-xs text-slate-600">
+              Registered users sign in with their name and WhatsApp number.
+              Users cannot create or change passwords.
             </div>
-          </form>
+          )}
         </div>
       </div>
     </AppShell>

@@ -12,19 +12,18 @@ import {
   AdminProfile,
   AppStoreData,
   AssetItem,
+  AuthSession,
   MasterCategoryKey,
   RoleDefinition,
   UserProfile,
 } from "@/types/management";
 import { INITIAL_STORE_DATA } from "@/lib/seed-data";
 
-export interface AuthSession {
-  isAuthenticated: boolean;
-  email: string;
-  accountType: "admin" | "user";
-  userId?: string;
-  signedInAt: string;
-}
+export type { AuthSession };
+
+export type LoginCredentials =
+  | { mode: "user"; username: string; whatsapp: string }
+  | { mode: "admin"; email: string; password: string };
 
 export interface ToastMessage {
   id: string;
@@ -46,7 +45,7 @@ interface AppStoreContextValue {
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
   pushToast: (toast: Omit<ToastMessage, "id">) => void;
-  login: (email: string, password: string) => Promise<ActionResult>;
+  login: (credentials: LoginCredentials) => Promise<ActionResult>;
   logout: () => Promise<void>;
   updateAdminProfile: (updates: Partial<AdminProfile>) => Promise<ActionResult>;
   updateAdminPassword: (
@@ -179,14 +178,14 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (credentials: LoginCredentials) => {
     const res = await apiJson<{
       ok: boolean;
       session: AuthSession;
       store: AppStoreData;
     }>("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(credentials),
     });
 
     if (!res.ok || !res.data) {

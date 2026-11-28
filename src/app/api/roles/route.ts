@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireAdminSession } from "@/lib/auth";
-import { ensureDatabaseReady } from "@/lib/db";
+import { requireAuthorizedSession } from "@/lib/auth";
 import { insertActivity, loadFullStoreData } from "@/lib/store-queries";
 import { RoleDefinition } from "@/types/management";
 
 export async function POST(request: Request) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("roles.manage");
   if (!auth.ok) return auth.response;
 
   try {
@@ -17,8 +16,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const pool = await ensureDatabaseReady();
-    const current = await loadFullStoreData(pool);
+    const { pool, actorName } = auth;
     const id = `role-${Date.now().toString().slice(-6)}`;
 
     await pool.query(
@@ -35,7 +33,7 @@ export async function POST(request: Request) {
 
     await insertActivity(
       pool,
-      current.adminProfile.fullName,
+      actorName,
       "Created Role",
       input.name.trim(),
       "role",

@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
-import { requireAdminSession } from "@/lib/auth";
-import { ensureDatabaseReady } from "@/lib/db";
+import { requireAuthorizedSession } from "@/lib/auth";
 import { insertActivity, loadFullStoreData } from "@/lib/store-queries";
 
 export async function PUT(request: Request) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("masters.manage");
   if (!auth.ok) return auth.response;
 
   try {
     const body = (await request.json()) as { logoUrl?: string | null };
     const logoUrl = body.logoUrl ?? null;
-    const pool = await ensureDatabaseReady();
-    const current = await loadFullStoreData(pool);
+    const { pool, actorName } = auth;
 
     if (logoUrl) {
       await pool.query(
@@ -28,9 +26,9 @@ export async function PUT(request: Request) {
 
     await insertActivity(
       pool,
-      current.adminProfile.fullName,
+      actorName,
       logoUrl ? "Updated App Logo" : "Restored Default Logo",
-      "Superlite Assets Tracking",
+      "Superlite Workspace",
       "profile",
       logoUrl
         ? "Uploaded custom application logo in Master Data."

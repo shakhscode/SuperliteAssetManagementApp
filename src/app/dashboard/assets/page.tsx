@@ -17,12 +17,14 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { AccessRestricted } from "@/components/AccessRestricted";
 import { AppShell } from "@/components/AppShell";
 import { AssetImagePicker } from "@/components/AssetImagePicker";
 import { AssetStatusAssignmentSelect } from "@/components/AssetStatusAssignmentSelect";
 import { RegisterAssetModal } from "@/components/RegisterAssetModal";
 import { AssetStatusBadge } from "@/components/RoleBadge";
 import { useAppStore } from "@/context/AppStoreContext";
+import { canAccessAssets, hasPermission } from "@/lib/permissions";
 import { calculateWarrantyUntil, getWarrantyDisplay } from "@/lib/warranty";
 import { AssetItem } from "@/types/management";
 
@@ -30,7 +32,13 @@ function AssetsTrackingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tagParam = searchParams.get("tag") ?? "";
-  const { store, updateAsset, deleteAsset, pushToast } = useAppStore();
+  const { store, session, updateAsset, deleteAsset, pushToast } = useAppStore();
+
+  const canViewAssets = canAccessAssets(session);
+  const canCreateEdit = hasPermission(session, "assets.create_edit");
+  const canAssign = hasPermission(session, "assets.assign");
+  const canRetire = hasPermission(session, "assets.retire");
+  const hasAnyRowAction = canCreateEdit || canAssign || canRetire;
 
   const [searchQuery, setSearchQuery] = useState(tagParam);
   const [lastSyncedTag, setLastSyncedTag] = useState(tagParam);
@@ -194,19 +202,35 @@ function AssetsTrackingContent() {
       historyPopup.asset
     : null;
 
+  if (!canViewAssets) {
+    return (
+      <AppShell
+        title="Assets & Tracking"
+        subtitle="Register hardware, assign custody to users, log updates, and inspect full asset history."
+      >
+        <AccessRestricted
+          section="Assets & Tracking"
+          roleName={session?.roleName}
+        />
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell
       title="Assets & Tracking"
       subtitle="Register hardware, assign custody to users, log updates, and inspect full asset history."
       actions={
-        <button
-          type="button"
-          onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition cursor-pointer"
-        >
-          <PackagePlus className="h-4 w-4" />
-          Register Asset
-        </button>
+        canCreateEdit ? (
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition cursor-pointer"
+          >
+            <PackagePlus className="h-4 w-4" />
+            Register Asset
+          </button>
+        ) : undefined
       }
     >
       <div className="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
@@ -383,61 +407,75 @@ function AssetsTrackingContent() {
                     </td>
 
                     <td className="py-4 pl-3 pr-5 text-right">
-                      <div className="inline-flex flex-nowrap items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingAsset({ ...asset });
-                            setEditWarrantyMonths("");
-                          }}
-                          title="Edit Asset"
-                          aria-label={`Edit ${asset.assetTag}`}
-                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer"
-                        >
-                          <Edit3 className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setUpdateModal({
-                              asset,
-                              title: "",
-                              location: asset.location,
-                              remark: "",
-                            })
-                          }
-                          title="Add an Update"
-                          aria-label={`Add an Update for ${asset.assetTag}`}
-                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 transition cursor-pointer"
-                        >
-                          <PlusCircle className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setStatusModal({
-                              asset,
-                              status: asset.status,
-                              assignedUserId: asset.assignedUserId,
-                              remark: "",
-                            })
-                          }
-                          title="Change Status"
-                          aria-label={`Change Status for ${asset.assetTag}`}
-                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 transition cursor-pointer"
-                        >
-                          <RefreshCw className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteAsset(asset.id)}
-                          title="Delete Asset"
-                          aria-label={`Delete ${asset.assetTag}`}
-                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
+                      {hasAnyRowAction ? (
+                        <div className="inline-flex flex-nowrap items-center justify-end gap-1.5">
+                          {canCreateEdit && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingAsset({ ...asset });
+                                  setEditWarrantyMonths("");
+                                }}
+                                title="Edit Asset"
+                                aria-label={`Edit ${asset.assetTag}`}
+                                className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer"
+                              >
+                                <Edit3 className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setUpdateModal({
+                                    asset,
+                                    title: "",
+                                    location: asset.location,
+                                    remark: "",
+                                  })
+                                }
+                                title="Add an Update"
+                                aria-label={`Add an Update for ${asset.assetTag}`}
+                                className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 transition cursor-pointer"
+                              >
+                                <PlusCircle className="h-4 w-4" />
+                              </button>
+                            </>
+                          )}
+                          {canAssign && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setStatusModal({
+                                  asset,
+                                  status: asset.status,
+                                  assignedUserId: asset.assignedUserId,
+                                  remark: "",
+                                })
+                              }
+                              title="Change Status"
+                              aria-label={`Change Status for ${asset.assetTag}`}
+                              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 transition cursor-pointer"
+                            >
+                              <RefreshCw className="h-4 w-4" />
+                            </button>
+                          )}
+                          {canRetire && (
+                            <button
+                              type="button"
+                              onClick={() => deleteAsset(asset.id)}
+                              title="Delete Asset"
+                              aria-label={`Delete ${asset.assetTag}`}
+                              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">
+                          Read only
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdminSession } from "@/lib/auth";
-import { ensureDatabaseReady } from "@/lib/db";
+import { requireAuthorizedSession } from "@/lib/auth";
 import {
   insertActivity,
   insertAssetHistory,
@@ -20,19 +19,53 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession([
+    "assets.create_edit",
+    "assets.assign",
+    "assets.retire",
+  ]);
   if (!auth.ok) return auth.response;
 
   try {
     const { id } = await params;
     const body = (await request.json()) as UpdateAssetBody;
     const { historyMeta, ...updates } = body;
-    const pool = await ensureDatabaseReady();
+    const { pool, actorName, session } = auth;
     const current = await loadFullStoreData(pool);
     const existing = current.assets.find((a) => a.id === id);
 
     if (!existing) {
       return NextResponse.json({ error: "Asset not found." }, { status: 404 });
+    }
+
+    if (session.accountType !== "admin") {
+      const eventType = historyMeta?.eventType ?? "edited";
+      const touchesAssignmentOrStatus =
+        eventType === "status" ||
+        (updates.status !== undefined && updates.status !== existing.status) ||
+        (updates.assignedUserId !== undefined &&
+          updates.assignedUserId !== existing.assignedUserId);
+
+      if (
+        eventType !== "status" &&
+        !session.permissions.includes("assets.create_edit")
+      ) {
+        return NextResponse.json(
+          { error: "You do not have permission to edit asset details." },
+          { status: 403 }
+        );
+      }
+
+      if (
+        touchesAssignmentOrStatus &&
+        !session.permissions.includes("assets.assign") &&
+        !session.permissions.includes("assets.retire")
+      ) {
+        return NextResponse.json(
+          { error: "You do not have permission to change status or assignees." },
+          { status: 403 }
+        );
+      }
     }
 
     const updatedAt = new Date().toISOString().slice(0, 10);
@@ -62,14 +95,15 @@ export async function PUT(
     );
 
     const assignee = nextAsset.assignedUserId
-      ? current.users.find((u) => u.id === nextAsset.assignedUserId)?.fullName ?? ""
+      ? current.users.find((u) => u.id === nextAsset.assignedUserId)?.fullName ??
+        ""
       : "";
 
     const eventType: AssetHistoryEntry["eventType"] =
       historyMeta?.eventType ?? "edited";
     const defaultTitle =
       eventType === "transition"
-        ? "Asset Transition"
+        ? "Asset Update"
         : eventType === "status"
         ? "Status Changed"
         : "Asset Edited";
@@ -82,12 +116,12 @@ export async function PUT(
       assignedToName: assignee,
       location: nextAsset.location ?? "",
       remark: historyMeta?.remark ?? nextAsset.notes ?? "",
-      actorName: current.adminProfile.fullName,
+      actorName,
     });
 
     await insertActivity(
       pool,
-      current.adminProfile.fullName,
+      actorName,
       historyMeta?.title?.trim() || "Updated Asset",
       `${nextAsset.assetTag} (${nextAsset.name})`,
       "asset",
@@ -109,12 +143,12 @@ export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("assets.retire");
   if (!auth.ok) return auth.response;
 
   try {
     const { id } = await params;
-    const pool = await ensureDatabaseReady();
+    const { pool, actorName } = auth;
     const current = await loadFullStoreData(pool);
     const target = current.assets.find((a) => a.id === id);
 
@@ -126,7 +160,7 @@ export async function DELETE(
     await pool.query("DELETE FROM assets WHERE id = ?", [id]);
     await insertActivity(
       pool,
-      current.adminProfile.fullName,
+      actorName,
       "Deleted Asset",
       `${target.assetTag} (${target.name})`,
       "asset",

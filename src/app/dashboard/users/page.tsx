@@ -21,6 +21,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { AccessRestricted } from "@/components/AccessRestricted";
 import { AppShell } from "@/components/AppShell";
 import { AvatarPicker, BADGE_COLORS } from "@/components/AvatarPicker";
 import { JobDesignationCombobox } from "@/components/JobDesignationCombobox";
@@ -33,6 +34,11 @@ import {
 } from "@/components/RoleBadge";
 import { useAppStore } from "@/context/AppStoreContext";
 import { generateEmployeeId } from "@/lib/employee-id";
+import {
+  canAccessUsersSection,
+  hasAnyPermission,
+  hasPermission,
+} from "@/lib/permissions";
 import { PERMISSION_CATALOG } from "@/lib/seed-data";
 import {
   AssetItem,
@@ -54,6 +60,7 @@ const ROLE_COLORS: RoleDefinition["color"][] = [
 export default function UsersAndRolesPage() {
   const {
     store,
+    session,
     addUser,
     updateUserProfile,
     deleteUser,
@@ -63,7 +70,18 @@ export default function UsersAndRolesPage() {
     pushToast,
   } = useAppStore();
 
-  const [activeTab, setActiveTab] = useState<"users" | "roles">("users");
+  const canAccessSection = canAccessUsersSection(session);
+  const canViewUsers = hasAnyPermission(session, [
+    "users.view",
+    "users.manage",
+  ]);
+  const canManageUsers = hasPermission(session, "users.manage");
+  const canManageRoles = hasPermission(session, "roles.manage");
+  const canCreateEditAssets = hasPermission(session, "assets.create_edit");
+
+  const [activeTab, setActiveTab] = useState<"users" | "roles">(() =>
+    !canViewUsers && canManageRoles ? "roles" : "users"
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -365,28 +383,46 @@ export default function UsersAndRolesPage() {
   const activeCount = store.users.filter((u) => u.status === "Active").length;
   const closedCount = store.users.filter((u) => u.status === "Closed").length;
 
+  if (!canAccessSection) {
+    return (
+      <AppShell
+        title="Users & Roles"
+        subtitle="Manage team member profiles, add new users with role assignments, and configure access policies."
+      >
+        <AccessRestricted
+          section="Users & Roles"
+          roleName={session?.roleName}
+        />
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell
       title="Users & Roles"
       subtitle="Manage team member profiles, add new users with role assignments, and configure access policies."
       actions={
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={openCreateRoleModal}
-            className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-          >
-            <ShieldPlus className="h-4 w-4 text-indigo-600" />
-            New Role
-          </button>
-          <button
-            type="button"
-            onClick={openAddUserModal}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition cursor-pointer"
-          >
-            <UserPlus className="h-4 w-4" />
-            Add User
-          </button>
+          {canManageRoles && (
+            <button
+              type="button"
+              onClick={openCreateRoleModal}
+              className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+            >
+              <ShieldPlus className="h-4 w-4 text-indigo-600" />
+              New Role
+            </button>
+          )}
+          {canManageUsers && (
+            <button
+              type="button"
+              onClick={openAddUserModal}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition cursor-pointer"
+            >
+              <UserPlus className="h-4 w-4" />
+              Add User
+            </button>
+          )}
         </div>
       }
     >
@@ -449,18 +485,20 @@ export default function UsersAndRolesPage() {
       {/* Tab Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
         <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab("users")}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition cursor-pointer ${
-              activeTab === "users"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <Users className="h-4 w-4" />
-            User Directory ({store.users.length})
-          </button>
+          {canViewUsers && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("users")}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition cursor-pointer ${
+                activeTab === "users"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Users className="h-4 w-4" />
+              User Directory ({store.users.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setActiveTab("roles")}
@@ -477,7 +515,7 @@ export default function UsersAndRolesPage() {
       </div>
 
       {/* TAB 1: USER DIRECTORY */}
-      {activeTab === "users" && (
+      {activeTab === "users" && canViewUsers && (
         <div className="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
           {/* Search & Filters */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200/80 p-4 sm:p-5 bg-slate-50/50">
@@ -610,42 +648,50 @@ export default function UsersAndRolesPage() {
                           >
                             <Info className="h-4 w-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setAssignAssetForUserId(user.id);
-                            }}
-                            title={`Assign new asset to ${user.fullName}`}
-                            aria-label={`Assign new asset to ${user.fullName}`}
-                            className="inline-flex items-center justify-center rounded-full bg-indigo-50 p-1 text-indigo-600 hover:bg-indigo-600 hover:text-white transition cursor-pointer"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
+                          {canCreateEditAssets && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setAssignAssetForUserId(user.id);
+                              }}
+                              title={`Assign new asset to ${user.fullName}`}
+                              aria-label={`Assign new asset to ${user.fullName}`}
+                              className="inline-flex items-center justify-center rounded-full bg-indigo-50 p-1 text-indigo-600 hover:bg-indigo-600 hover:text-white transition cursor-pointer"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td className="py-4 px-3">
                         <UserStatusBadge status={user.status} />
                       </td>
                       <td className="py-4 pl-3 pr-5 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setEditingUser({ ...user })}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                            Edit Profile
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteUser(user.id)}
-                            aria-label={`Remove ${user.fullName}`}
-                            className="inline-flex items-center justify-center rounded-lg border border-transparent p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
+                        {canManageUsers ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingUser({ ...user })}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              Edit Profile
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteUser(user.id)}
+                              aria-label={`Remove ${user.fullName}`}
+                              className="inline-flex items-center justify-center rounded-lg border border-transparent p-1.5 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">
+                            View only
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -679,14 +725,16 @@ export default function UsersAndRolesPage() {
                 Superlite. New roles immediately appear when adding users.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={openCreateRoleModal}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              Create Custom Role
-            </button>
+            {canManageRoles && (
+              <button
+                type="button"
+                onClick={openCreateRoleModal}
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                Create Custom Role
+              </button>
+            )}
           </div>
 
           <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -736,25 +784,33 @@ export default function UsersAndRolesPage() {
                   </div>
 
                   <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => openEditRoleModal(role)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                      Edit Role &amp; Permissions
-                    </button>
-                    {!role.isSystem ? (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteRole(role)}
-                        className="text-xs font-medium text-rose-600 hover:text-rose-700 cursor-pointer"
-                      >
-                        Delete
-                      </button>
+                    {canManageRoles ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditRoleModal(role)}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          Edit Role &amp; Permissions
+                        </button>
+                        {!role.isSystem ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRole(role)}
+                            className="text-xs font-medium text-rose-600 hover:text-rose-700 cursor-pointer"
+                          >
+                            Delete
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            System Role
+                          </span>
+                        )}
+                      </>
                     ) : (
                       <span className="text-[11px] text-slate-400">
-                        System Role
+                        {role.isSystem ? "System Role" : "Custom Role"}
                       </span>
                     )}
                   </div>

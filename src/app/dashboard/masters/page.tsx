@@ -18,11 +18,13 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { AccessRestricted } from "@/components/AccessRestricted";
 import { AppLogo } from "@/components/AppLogo";
 import { AppShell } from "@/components/AppShell";
 import { RoleBadge } from "@/components/RoleBadge";
 import { useAppStore } from "@/context/AppStoreContext";
 import { resizeImageToDataUrl } from "@/lib/image-utils";
+import { hasPermission } from "@/lib/permissions";
 import { MasterCategoryKey } from "@/types/management";
 
 const MASTER_TABS: {
@@ -92,12 +94,15 @@ const MASTER_TABS: {
 export default function MasterDataPage() {
   const {
     store,
+    session,
     addMasterItem,
     updateMasterItem,
     deleteMasterItem,
     updateAppLogo,
     pushToast,
   } = useAppStore();
+
+  const canManageMasters = hasPermission(session, "masters.manage");
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -216,6 +221,17 @@ export default function MasterDataPage() {
       e.target.value = "";
     }
   };
+
+  if (!canManageMasters) {
+    return (
+      <AppShell
+        title="Master Data"
+        subtitle="Manage global Departments, Job Designations, Asset Types, and Locations used across user & asset registration."
+      >
+        <AccessRestricted section="Master Data" roleName={session?.roleName} />
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell

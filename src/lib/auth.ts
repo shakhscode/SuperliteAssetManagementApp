@@ -1,11 +1,17 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { SignJWT, jwtVerify } from "jose";
+import mysql, { Pool } from "mysql2/promise";
+import { ensureDatabaseReady } from "@/lib/db";
+import { ALL_PERMISSION_KEYS } from "@/lib/permissions";
+import { AuthSession, PermissionKey } from "@/types/management";
 
 const COOKIE_NAME = "superlite_session";
 
 export interface SessionPayload {
+  accountType: "admin" | "user";
   adminId: string;
+  userId?: string;
   email: string;
   signedInAt: string;
 }
@@ -21,7 +27,9 @@ export async function signSessionToken(
   payload: SessionPayload
 ): Promise<string> {
   return new SignJWT({
+    accountType: payload.accountType,
     adminId: payload.adminId,
+    userId: payload.userId,
     email: payload.email,
     signedInAt: payload.signedInAt,
   })
@@ -36,12 +44,17 @@ export async function verifySessionToken(
 ): Promise<SessionPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getAuthSecret());
+    const accountType =
+      payload.accountType === "user" ? ("user" as const) : ("admin" as const);
     if (
       typeof payload.adminId === "string" &&
       typeof payload.email === "string"
     ) {
       return {
+        accountType,
         adminId: payload.adminId,
+        userId:
+          typeof payload.userId === "string" ? payload.userId : undefined,
         email: payload.email,
         signedInAt:
           typeof payload.signedInAt === "string"
@@ -62,15 +75,136 @@ export async function getSessionFromCookies(): Promise<SessionPayload | null> {
   return verifySessionToken(token);
 }
 
-export async function requireAdminSession() {
-  const session = await getSessionFromCookies();
-  if (!session) {
+/**
+ * Resolves the live session context from MySQL so role changes, permission edits,
+ * and closed user statuses take effect immediately across requests.
+ */
+export async function resolveAuthSession(
+  tokenSession: SessionPayload,
+  existingPool?: Pool
+): Promise<AuthSession | null> {
+  const pool = existingPool ?? (await ensureDatabaseReady());
+
+  if (tokenSession.accountType === "admin") {
+    const [rows] = await pool.query<mysql.RowDataPacket[]>(
+      "SELECT id, full_name, email, phone FROM admin_profiles WHERE id = ? LIMIT 1",
+      [tokenSession.adminId]
+    );
+    const admin = rows[0];
+    if (!admin) return null;
+
+    return {
+      isAuthenticated: true,
+      accountType: "admin",
+      email: String(admin.email),
+      displayName: String(admin.full_name),
+      phone: admin.phone ? String(admin.phone) : "",
+      roleId: "role-super-admin",
+      roleName: "Super Admin",
+      permissions: ALL_PERMISSION_KEYS,
+      signedInAt: tokenSession.signedInAt,
+    };
+  }
+
+  const targetUserId = tokenSession.userId ?? tokenSession.adminId;
+  const [userRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT id, full_name, email, phone, role_id, status FROM users WHERE id = ? LIMIT 1",
+    [targetUserId]
+  );
+  const user = userRows[0];
+  if (!user || user.status === "Closed") {
+    return null;
+  }
+
+  const [roleRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT id, name, permissions FROM roles WHERE id = ? LIMIT 1",
+    [user.role_id]
+  );
+  const role = roleRows[0];
+  let permissions: PermissionKey[] = [];
+  if (role?.permissions) {
+    try {
+      permissions = JSON.parse(String(role.permissions)) as PermissionKey[];
+    } catch {
+      permissions = [];
+    }
+  }
+
+  return {
+    isAuthenticated: true,
+    accountType: "user",
+    userId: String(user.id),
+    email: String(user.email || user.phone || ""),
+    displayName: String(user.full_name),
+    phone: String(user.phone || ""),
+    roleId: role ? String(role.id) : String(user.role_id),
+    roleName: role ? String(role.name) : "Assigned User",
+    permissions,
+    signedInAt: tokenSession.signedInAt,
+  };
+}
+
+export async function requireAuthorizedSession(
+  required?: PermissionKey | PermissionKey[],
+  options?: { adminOnly?: boolean }
+) {
+  const tokenSession = await getSessionFromCookies();
+  if (!tokenSession) {
     return {
       ok: false as const,
       response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
     };
   }
-  return { ok: true as const, session };
+
+  const pool = await ensureDatabaseReady();
+  const authSession = await resolveAuthSession(tokenSession, pool);
+  if (!authSession) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: "Session expired or account is no longer active." },
+        { status: 401 }
+      ),
+    };
+  }
+
+  if (options?.adminOnly && authSession.accountType !== "admin") {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: "Only administrators can perform this action." },
+        { status: 403 }
+      ),
+    };
+  }
+
+  if (authSession.accountType !== "admin" && required) {
+    const allowedList = Array.isArray(required) ? required : [required];
+    const allowed = allowedList.some((p) =>
+      authSession.permissions.includes(p)
+    );
+    if (!allowed) {
+      return {
+        ok: false as const,
+        response: NextResponse.json(
+          { error: "You do not have permission to perform this action." },
+          { status: 403 }
+        ),
+      };
+    }
+  }
+
+  return {
+    ok: true as const,
+    pool,
+    tokenSession,
+    session: authSession,
+    actorName: authSession.displayName,
+  };
+}
+
+export async function requireAdminSession() {
+  return requireAuthorizedSession(undefined, { adminOnly: true });
 }
 
 export function attachSessionCookie(

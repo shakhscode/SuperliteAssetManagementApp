@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdminSession } from "@/lib/auth";
-import { ensureDatabaseReady } from "@/lib/db";
+import { requireAuthorizedSession } from "@/lib/auth";
 import { insertActivity, loadFullStoreData } from "@/lib/store-queries";
 import { MasterCategoryKey } from "@/types/management";
 
@@ -14,7 +13,7 @@ const VALID_CATEGORIES = new Set<MasterCategoryKey>([
 ]);
 
 export async function POST(request: Request) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("masters.manage");
   if (!auth.ok) return auth.response;
 
   try {
@@ -35,7 +34,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const pool = await ensureDatabaseReady();
+    const { pool, actorName } = auth;
     const current = await loadFullStoreData(pool);
     if (
       current.masters[category].some(
@@ -54,7 +53,7 @@ export async function POST(request: Request) {
     );
     await insertActivity(
       pool,
-      current.adminProfile.fullName,
+      actorName,
       "Added Master Entry",
       trimmed,
       "profile",
@@ -71,7 +70,7 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("masters.manage");
   if (!auth.ok) return auth.response;
 
   try {
@@ -91,7 +90,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const pool = await ensureDatabaseReady();
+    const { pool } = auth;
     const current = await loadFullStoreData(pool);
     if (
       oldValue.toLowerCase() !== trimmed.toLowerCase() &&
@@ -183,7 +182,7 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("masters.manage");
   if (!auth.ok) return auth.response;
 
   try {
@@ -201,7 +200,7 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const pool = await ensureDatabaseReady();
+    const { pool } = auth;
     const current = await loadFullStoreData(pool);
 
     const inUseByUser = current.users.some((u) => {

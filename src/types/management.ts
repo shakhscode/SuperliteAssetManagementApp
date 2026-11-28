@@ -123,6 +123,19 @@ export interface AssetActivity {
   detail: string;
 }
 
+export interface AuthSession {
+  isAuthenticated: boolean;
+  email: string;
+  accountType: "admin" | "user";
+  userId?: string;
+  displayName: string;
+  phone?: string;
+  roleId?: string;
+  roleName: string;
+  permissions: PermissionKey[];
+  signedInAt: string;
+}
+
 export interface AppStoreData {
   adminProfile: AdminProfile;
   roles: RoleDefinition[];

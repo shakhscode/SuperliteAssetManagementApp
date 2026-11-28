@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   attachSessionCookie,
-  requireAdminSession,
+  requireAuthorizedSession,
   signSessionToken,
 } from "@/lib/auth";
 import { ensureDatabaseReady } from "@/lib/db";
@@ -13,7 +13,7 @@ import {
 import { AdminProfile } from "@/types/management";
 
 export async function PUT(request: Request) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("admin.profile");
   if (!auth.ok) return auth.response;
 
   try {
@@ -65,11 +65,16 @@ export async function PUT(request: Request) {
     const store = await loadFullStoreData(pool);
     const response = NextResponse.json({ ok: true, store });
 
-    if (updates.email && updates.email !== auth.session.email) {
+    if (
+      auth.tokenSession.accountType === "admin" &&
+      updates.email &&
+      updates.email !== auth.session.email
+    ) {
       const token = await signSessionToken({
-        adminId: auth.session.adminId,
+        accountType: "admin",
+        adminId: auth.tokenSession.adminId,
         email: nextAdmin.email,
-        signedInAt: auth.session.signedInAt,
+        signedInAt: auth.tokenSession.signedInAt,
       });
       attachSessionCookie(response, token, request);
     }

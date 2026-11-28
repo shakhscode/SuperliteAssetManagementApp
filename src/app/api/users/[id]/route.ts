@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdminSession } from "@/lib/auth";
-import { ensureDatabaseReady } from "@/lib/db";
+import { requireAuthorizedSession } from "@/lib/auth";
 import {
   ensureJobDesignationMaster,
   insertActivity,
@@ -12,13 +11,13 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("users.manage");
   if (!auth.ok) return auth.response;
 
   try {
     const { id } = await params;
     const updates = (await request.json()) as Partial<UserProfile>;
-    const pool = await ensureDatabaseReady();
+    const { pool, actorName } = auth;
     const current = await loadFullStoreData(pool);
     const existing = current.users.find((u) => u.id === id);
 
@@ -63,7 +62,7 @@ export async function PUT(
       current.roles.find((r) => r.id === nextUser.roleId)?.name ?? "Role";
     await insertActivity(
       pool,
-      current.adminProfile.fullName,
+      actorName,
       "Edited User Profile",
       nextUser.fullName,
       "user",
@@ -83,12 +82,12 @@ export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("users.manage");
   if (!auth.ok) return auth.response;
 
   try {
     const { id } = await params;
-    const pool = await ensureDatabaseReady();
+    const { pool, actorName } = auth;
     const current = await loadFullStoreData(pool);
     const target = current.users.find((u) => u.id === id);
 
@@ -118,7 +117,7 @@ export async function DELETE(
 
     await insertActivity(
       pool,
-      current.adminProfile.fullName,
+      actorName,
       "Removed User",
       target.fullName,
       "user",

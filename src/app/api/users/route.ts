@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdminSession } from "@/lib/auth";
-import { ensureDatabaseReady } from "@/lib/db";
+import { requireAuthorizedSession } from "@/lib/auth";
 import {
   formatLocalDateStamp,
   generateEmployeeId,
@@ -13,7 +12,7 @@ import {
 import { UserProfile } from "@/types/management";
 
 export async function POST(request: Request) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("users.manage");
   if (!auth.ok) return auth.response;
 
   try {
@@ -29,7 +28,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const pool = await ensureDatabaseReady();
+    const { pool, actorName } = auth;
     const current = await loadFullStoreData(pool);
     const now = new Date();
     const employeeId = generateEmployeeId(input.company, current.users, now);
@@ -71,7 +70,7 @@ export async function POST(request: Request) {
       current.roles.find((r) => r.id === input.roleId)?.name ?? "Role";
     await insertActivity(
       pool,
-      current.adminProfile.fullName,
+      actorName,
       "Added User",
       `${input.fullName.trim()} (${roleName})`,
       "user",

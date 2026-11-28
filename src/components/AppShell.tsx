@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  AlertCircle,
+  Calculator,
   CheckCircle2,
   ChevronRight,
   Database,
@@ -14,11 +16,15 @@ import {
   UserCog,
   Users,
   X,
-  AlertCircle,
 } from "lucide-react";
 import { AppLogo } from "@/components/AppLogo";
-import { useAppStore } from "@/context/AppStoreContext";
 import { InitialsAvatar } from "@/components/RoleBadge";
+import { useAppStore } from "@/context/AppStoreContext";
+import {
+  canAccessAssets,
+  canAccessUsersSection,
+  hasPermission,
+} from "@/lib/permissions";
 
 interface AppShellProps {
   title: string;
@@ -26,33 +32,6 @@ interface AppShellProps {
   actions?: React.ReactNode;
   children: React.ReactNode;
 }
-
-const NAV_ITEMS = [
-  {
-    href: "/dashboard/assets",
-    label: "Assets & Tracking",
-    icon: PackageSearch,
-    description: "Inventory & assignments",
-  },
-  {
-    href: "/dashboard/users",
-    label: "Users & Roles",
-    icon: Users,
-    description: "Directory, profiles & RBAC",
-  },
-  {
-    href: "/dashboard/masters",
-    label: "Master Data",
-    icon: Database,
-    description: "Departments, types & titles",
-  },
-  {
-    href: "/dashboard/admin-profile",
-    label: "Admin Profile",
-    icon: UserCog,
-    description: "Account & security settings",
-  },
-];
 
 export function AppShell({ title, subtitle, actions, children }: AppShellProps) {
   const pathname = usePathname();
@@ -69,16 +48,61 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
 
   if (!hydrated || !session?.isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <div className="flex-1 flex items-center justify-center bg-slate-50">
         <div className="flex items-center gap-3 rounded-xl bg-white px-5 py-3.5 shadow-sm ring-1 ring-slate-200">
           <div className="h-4 w-4 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin" />
           <span className="text-sm font-medium text-slate-600">
-            Verifying administrator session...
+            Verifying workspace session...
           </span>
         </div>
       </div>
     );
   }
+
+  const navItems = [
+    {
+      href: "/dashboard/blocks-calculator",
+      label: "Blocks Calculator",
+      icon: Calculator,
+      description: "Room, wall & floor area",
+      visible: true,
+    },
+    {
+      href: "/dashboard/assets",
+      label: "Assets & Tracking",
+      icon: PackageSearch,
+      description: "Inventory & assignments",
+      visible: canAccessAssets(session),
+    },
+    {
+      href: "/dashboard/users",
+      label: "Users & Roles",
+      icon: Users,
+      description: "Directory, profiles & RBAC",
+      visible: canAccessUsersSection(session),
+    },
+    {
+      href: "/dashboard/masters",
+      label: "Master Data",
+      icon: Database,
+      description: "Departments, types & titles",
+      visible: hasPermission(session, "masters.manage"),
+    },
+    {
+      href: "/dashboard/admin-profile",
+      label: "Admin Profile",
+      icon: UserCog,
+      description: "Account & security settings",
+      visible:
+        session.accountType === "admin" ||
+        hasPermission(session, "admin.profile"),
+    },
+  ].filter((item) => item.visible);
+
+  const currentUser =
+    session.accountType === "user" && session.userId
+      ? store.users.find((u) => u.id === session.userId)
+      : undefined;
 
   const handleLogout = () => {
     logout();
@@ -89,14 +113,17 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
     <div className="flex h-full flex-col bg-slate-950 text-slate-200">
       {/* Brand */}
       <div className="flex items-center justify-between px-5 py-5 border-b border-white/10">
-        <Link href="/dashboard/assets" className="flex items-center gap-3">
+        <Link
+          href="/dashboard/blocks-calculator"
+          className="flex items-center gap-3"
+        >
           <AppLogo size="sm" />
           <div>
             <span className="block text-sm font-semibold text-white tracking-tight leading-snug">
-              Superlite Assets Tracking
+              Superlite Workspace
             </span>
             <span className="block text-[10px] font-medium text-indigo-300 leading-tight mt-0.5">
-              Keep Tracks of Every Asset Seamlessly.
+              Single Dashboard For All
             </span>
           </div>
         </Link>
@@ -110,12 +137,12 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
         </button>
       </div>
 
-      {/* Navigation */}
+      {/* Navigation (Blocks Calculator at Top, filtered by Role Permissions) */}
       <nav className="flex-1 space-y-1.5 px-3 py-5 overflow-y-auto">
         <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
           Workspace
         </div>
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const active = pathname.startsWith(item.href);
           const Icon = item.icon;
           return (
@@ -154,31 +181,53 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
         })}
       </nav>
 
-      {/* Admin Card & Sign Out */}
+      {/* Active Account Card & Sign Out */}
       <div className="border-t border-white/10 p-4 space-y-3">
-        <Link
-          href="/dashboard/admin-profile"
-          onClick={() => setMobileOpen(false)}
-          className="flex items-center gap-3 rounded-xl bg-white/[0.05] p-3 hover:bg-white/[0.09] transition ring-1 ring-white/10"
-        >
-          <InitialsAvatar
-            name={store.adminProfile.fullName}
-            color={store.adminProfile.avatarColor}
-            avatarUrl={store.adminProfile.avatarUrl}
-            size="sm"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-white">
-              {store.adminProfile.fullName}
-            </p>
-            <p className="truncate text-[11px] text-slate-400">
-              {store.adminProfile.email}
-            </p>
+        {session.accountType === "admin" ? (
+          <Link
+            href="/dashboard/admin-profile"
+            onClick={() => setMobileOpen(false)}
+            className="flex items-center gap-3 rounded-xl bg-white/[0.05] p-3 hover:bg-white/[0.09] transition ring-1 ring-white/10"
+          >
+            <InitialsAvatar
+              name={store.adminProfile.fullName}
+              color={store.adminProfile.avatarColor}
+              avatarUrl={store.adminProfile.avatarUrl}
+              size="sm"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-white">
+                {store.adminProfile.fullName}
+              </p>
+              <p className="truncate text-[11px] text-slate-400">
+                {store.adminProfile.email}
+              </p>
+            </div>
+            <span className="inline-flex items-center rounded-md bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-300 ring-1 ring-indigo-400/30">
+              Admin
+            </span>
+          </Link>
+        ) : (
+          <div className="flex items-center gap-3 rounded-xl bg-white/[0.05] p-3 ring-1 ring-white/10">
+            <InitialsAvatar
+              name={currentUser?.fullName ?? session.displayName}
+              color={currentUser?.avatarColor ?? "#4F46E5"}
+              avatarUrl={currentUser?.avatarUrl}
+              size="sm"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-white">
+                {currentUser?.fullName ?? session.displayName}
+              </p>
+              <p className="truncate text-[11px] text-slate-400">
+                {currentUser?.phone ?? session.phone ?? session.roleName}
+              </p>
+            </div>
+            <span className="inline-flex items-center rounded-md bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-300 ring-1 ring-indigo-400/30 max-w-[88px] truncate">
+              {session.roleName}
+            </span>
           </div>
-          <span className="inline-flex items-center rounded-md bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-300 ring-1 ring-indigo-400/30">
-            Admin
-          </span>
-        </Link>
+        )}
 
         <button
           type="button"
@@ -193,7 +242,7 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <div className="flex-1 flex bg-slate-50">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block lg:w-68 lg:shrink-0 sticky top-0 h-screen">
         {sidebarContent}

@@ -31,7 +31,7 @@ export async function PUT(request: Request) {
     const pool = await ensureDatabaseReady();
     const [rows] = await pool.query<mysql.RowDataPacket[]>(
       "SELECT id, full_name, email, password_hash FROM admin_profiles WHERE id = ? LIMIT 1",
-      [auth.session.adminId]
+      [auth.tokenSession.adminId]
     );
     const admin = rows[0];
     if (!admin) {

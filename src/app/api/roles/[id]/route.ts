@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdminSession } from "@/lib/auth";
-import { ensureDatabaseReady } from "@/lib/db";
+import { requireAuthorizedSession } from "@/lib/auth";
 import { insertActivity, loadFullStoreData } from "@/lib/store-queries";
 import { RoleDefinition } from "@/types/management";
 
@@ -8,13 +7,13 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("roles.manage");
   if (!auth.ok) return auth.response;
 
   try {
     const { id } = await params;
     const updates = (await request.json()) as Partial<RoleDefinition>;
-    const pool = await ensureDatabaseReady();
+    const { pool, actorName } = auth;
     const current = await loadFullStoreData(pool);
     const existing = current.roles.find((r) => r.id === id);
 
@@ -36,7 +35,7 @@ export async function PUT(
 
     await insertActivity(
       pool,
-      current.adminProfile.fullName,
+      actorName,
       "Updated Role Permissions",
       nextRole.name,
       "role",
@@ -56,12 +55,12 @@ export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdminSession();
+  const auth = await requireAuthorizedSession("roles.manage");
   if (!auth.ok) return auth.response;
 
   try {
     const { id } = await params;
-    const pool = await ensureDatabaseReady();
+    const { pool } = auth;
     const current = await loadFullStoreData(pool);
     const role = current.roles.find((r) => r.id === id);
 
