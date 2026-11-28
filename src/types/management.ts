@@ -26,6 +26,18 @@ export interface MasterData {
   assetStatuses: string[];
   locations: string[];
   appLogoUrl?: string;
+  appFaviconUrl?: string;
+}
+
+export interface MasterSettingsView {
+  appLogoUrl?: string;
+  appFaviconUrl?: string;
+  smtpHost: string;
+  smtpPort: number;
+  senderEmail: string;
+  hasSmtpPassword: boolean;
+  receiverEmails: string[];
+  emailAlertsEnabled: boolean;
 }
 
 export interface RoleDefinition {

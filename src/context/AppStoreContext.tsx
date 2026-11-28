@@ -94,6 +94,7 @@ interface AppStoreContextValue {
     value: string
   ) => Promise<ActionResult>;
   updateAppLogo: (logoUrl: string | undefined) => Promise<ActionResult>;
+  applyStoreUpdate: (nextStore: AppStoreData) => void;
 }
 
 const AppStoreContext = createContext<AppStoreContextValue | null>(null);
@@ -151,6 +152,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         authenticated: boolean;
         dbConfigured: boolean;
         appLogoUrl?: string;
+        appFaviconUrl?: string;
         session?: AuthSession;
         store?: AppStoreData;
       }>("/api/bootstrap");
@@ -161,12 +163,13 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         if (res.data.authenticated && res.data.store && res.data.session) {
           setStore(res.data.store);
           setSession(res.data.session);
-        } else if (res.data.appLogoUrl) {
+        } else if (res.data.appLogoUrl || res.data.appFaviconUrl) {
           setStore((prev) => ({
             ...prev,
             masters: {
               ...prev.masters,
               appLogoUrl: res.data?.appLogoUrl,
+              appFaviconUrl: res.data?.appFaviconUrl,
             },
           }));
         }
@@ -448,6 +451,21 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     [runMutation]
   );
 
+  useEffect(() => {
+    const favicon = store.masters.appFaviconUrl || "/api/branding/favicon";
+    let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "icon";
+      document.head.appendChild(link);
+    }
+    link.href = favicon;
+  }, [store.masters.appFaviconUrl]);
+
+  const applyStoreUpdate = useCallback((nextStore: AppStoreData) => {
+    setStore(nextStore);
+  }, []);
+
   const value = useMemo<AppStoreContextValue>(
     () => ({
       hydrated,
@@ -474,6 +492,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       updateMasterItem,
       deleteMasterItem,
       updateAppLogo,
+      applyStoreUpdate,
     }),
     [
       hydrated,
@@ -500,6 +519,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       updateMasterItem,
       deleteMasterItem,
       updateAppLogo,
+      applyStoreUpdate,
     ]
   );
 

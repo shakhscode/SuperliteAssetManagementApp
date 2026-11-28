@@ -1,29 +1,25 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Activity,
   Briefcase,
   Building,
   Building2,
-  Camera,
   Check,
   Edit3,
   Layers,
   MapPin,
   Plus,
-  RotateCcw,
   Search,
   ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
 import { AccessRestricted } from "@/components/AccessRestricted";
-import { AppLogo } from "@/components/AppLogo";
 import { AppShell } from "@/components/AppShell";
 import { RoleBadge } from "@/components/RoleBadge";
 import { useAppStore } from "@/context/AppStoreContext";
-import { resizeImageToDataUrl } from "@/lib/image-utils";
 import { hasPermission } from "@/lib/permissions";
 import { MasterCategoryKey } from "@/types/management";
 
@@ -98,13 +94,9 @@ export default function MasterDataPage() {
     addMasterItem,
     updateMasterItem,
     deleteMasterItem,
-    updateAppLogo,
-    pushToast,
   } = useAppStore();
 
   const canManageMasters = hasPermission(session, "masters.manage");
-
-  const logoInputRef = useRef<HTMLInputElement | null>(null);
 
   const [activeKey, setActiveKey] = useState<MasterCategoryKey>("companies");
   const [newValue, setNewValue] = useState("");
@@ -186,42 +178,6 @@ export default function MasterDataPage() {
     await deleteMasterItem(activeKey, value);
   };
 
-  const handleLogoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      pushToast({
-        title: "Invalid file type",
-        description: "Please select a PNG, JPG, WebP, or SVG image.",
-        variant: "error",
-      });
-      e.target.value = "";
-      return;
-    }
-    try {
-      if (file.type === "image/svg+xml") {
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === "string") {
-            updateAppLogo(reader.result);
-          }
-        };
-        reader.readAsDataURL(file);
-      } else {
-        const dataUrl = await resizeImageToDataUrl(file, 256);
-        updateAppLogo(dataUrl);
-      }
-    } catch {
-      pushToast({
-        title: "Logo upload failed",
-        description: "Unable to process the selected logo image.",
-        variant: "error",
-      });
-    } finally {
-      e.target.value = "";
-    }
-  };
-
   if (!canManageMasters) {
     return (
       <AppShell
@@ -263,49 +219,6 @@ export default function MasterDataPage() {
           {authorizedRoles.map((role) => (
             <RoleBadge key={role.id} role={role} />
           ))}
-        </div>
-      </div>
-
-      {/* App Logo & Branding Master Card */}
-      <div className="mb-6 rounded-2xl bg-white border border-slate-200/80 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <AppLogo size="md" />
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">
-              Application Logo
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Update the global logo displayed on the Admin Login screen and
-              workspace sidebar.
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <input
-            ref={logoInputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/svg+xml"
-            onChange={handleLogoChange}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => logoInputRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition cursor-pointer"
-          >
-            <Camera className="h-3.5 w-3.5" />
-            {store.masters.appLogoUrl ? "Change App Logo" : "Upload App Logo"}
-          </button>
-          {store.masters.appLogoUrl && (
-            <button
-              type="button"
-              onClick={() => updateAppLogo(undefined)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset Default
-            </button>
-          )}
         </div>
       </div>
 

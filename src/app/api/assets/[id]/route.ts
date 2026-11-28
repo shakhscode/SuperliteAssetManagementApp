@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAuthorizedSession } from "@/lib/auth";
+import { sendAssetAlertEmail } from "@/lib/mailer";
 import {
   insertActivity,
   insertAssetHistory,
@@ -130,6 +131,23 @@ export async function PUT(
         : `${nextAsset.status}${nextAsset.location ? ` • ${nextAsset.location}` : ""}`
     );
 
+    const resolvedActionTitle = historyMeta?.title?.trim() || defaultTitle;
+    await sendAssetAlertEmail(pool, {
+      actionTitle: resolvedActionTitle,
+      eventSummary: `Asset record ${nextAsset.assetTag} was updated (${resolvedActionTitle}) by ${actorName}.`,
+      assetTag: nextAsset.assetTag,
+      assetName: nextAsset.name,
+      category: nextAsset.category,
+      serialNumber: nextAsset.serialNumber,
+      status: nextAsset.status,
+      assignedToName: assignee,
+      location: nextAsset.location ?? "",
+      purchaseValue: Number(nextAsset.purchaseValue ?? 0),
+      warrantyUntil: nextAsset.warrantyUntil ?? "",
+      remark: historyMeta?.remark ?? nextAsset.notes ?? "",
+      actorName,
+    });
+
     const store = await loadFullStoreData(pool);
     return NextResponse.json({ ok: true, store });
   } catch (err) {
@@ -166,6 +184,26 @@ export async function DELETE(
       "asset",
       "Removed asset record from registry."
     );
+
+    const prevAssignee = target.assignedUserId
+      ? current.users.find((u) => u.id === target.assignedUserId)?.fullName ??
+        ""
+      : "";
+    await sendAssetAlertEmail(pool, {
+      actionTitle: "Asset Removed",
+      eventSummary: `Asset record ${target.assetTag} (${target.name}) was deleted from Superlite Workspace by ${actorName}.`,
+      assetTag: target.assetTag,
+      assetName: target.name,
+      category: target.category,
+      serialNumber: target.serialNumber,
+      status: target.status,
+      assignedToName: prevAssignee,
+      location: target.location ?? "",
+      purchaseValue: Number(target.purchaseValue ?? 0),
+      warrantyUntil: target.warrantyUntil ?? "",
+      remark: target.notes ?? "",
+      actorName,
+    });
 
     const store = await loadFullStoreData(pool);
     return NextResponse.json({ ok: true, store });

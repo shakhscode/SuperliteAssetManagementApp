@@ -24,6 +24,7 @@ export async function GET() {
         authenticated: false,
         dbConfigured: true,
         appLogoUrl: branding.appLogoUrl,
+        appFaviconUrl: branding.appFaviconUrl,
       });
     }
 
@@ -35,6 +36,7 @@ export async function GET() {
         authenticated: false,
         dbConfigured: true,
         appLogoUrl: branding.appLogoUrl,
+        appFaviconUrl: branding.appFaviconUrl,
       });
       clearSessionCookie(res);
       return res;

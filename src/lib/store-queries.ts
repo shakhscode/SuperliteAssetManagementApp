@@ -13,19 +13,63 @@ import {
 } from "@/types/management";
 import { ensureDatabaseReady, isDatabaseConfigured } from "@/lib/db";
 
-export async function getPublicBranding(): Promise<{ appLogoUrl?: string }> {
+export async function getPublicBranding(): Promise<{
+  appLogoUrl?: string;
+  appFaviconUrl?: string;
+}> {
   if (!isDatabaseConfigured()) {
     return {};
   }
   try {
     const pool = await ensureDatabaseReady();
     const [rows] = await pool.query<mysql.RowDataPacket[]>(
-      "SELECT setting_value FROM app_settings WHERE setting_key = 'app_logo_url' LIMIT 1"
+      "SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('app_logo_url', 'app_favicon_url')"
     );
-    const val = rows[0]?.setting_value;
-    return { appLogoUrl: typeof val === "string" && val ? val : undefined };
+    const map = new Map(
+      rows.map((r) => [String(r.setting_key), r.setting_value])
+    );
+    const logoVal = map.get("app_logo_url");
+    const faviconVal = map.get("app_favicon_url");
+    return {
+      appLogoUrl:
+        typeof logoVal === "string" && logoVal ? logoVal : undefined,
+      appFaviconUrl:
+        typeof faviconVal === "string" && faviconVal ? faviconVal : undefined,
+    };
   } catch {
     return {};
+  }
+}
+
+export async function getAppSettingsMap(
+  pool: Pool
+): Promise<Map<string, string>> {
+  const [rows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT setting_key, setting_value FROM app_settings"
+  );
+  const map = new Map<string, string>();
+  for (const row of rows) {
+    if (typeof row.setting_key === "string" && row.setting_value != null) {
+      map.set(row.setting_key, String(row.setting_value));
+    }
+  }
+  return map;
+}
+
+export async function saveAppSetting(
+  pool: Pool,
+  key: string,
+  value: string | null | undefined
+) {
+  if (value !== null && value !== undefined && value !== "") {
+    await pool.query(
+      `INSERT INTO app_settings (setting_key, setting_value)
+       VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+      [key, value]
+    );
+  } else {
+    await pool.query("DELETE FROM app_settings WHERE setting_key = ?", [key]);
   }
 }
 
@@ -170,11 +214,16 @@ export async function loadFullStoreData(
     }
   }
 
-  const [logoRows] = await pool.query<mysql.RowDataPacket[]>(
-    "SELECT setting_value FROM app_settings WHERE setting_key = 'app_logo_url' LIMIT 1"
+  const [brandingRows] = await pool.query<mysql.RowDataPacket[]>(
+    "SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('app_logo_url', 'app_favicon_url')"
   );
-  if (logoRows[0]?.setting_value) {
-    masters.appLogoUrl = logoRows[0].setting_value;
+  for (const b of brandingRows) {
+    if (b.setting_key === "app_logo_url" && b.setting_value) {
+      masters.appLogoUrl = String(b.setting_value);
+    }
+    if (b.setting_key === "app_favicon_url" && b.setting_value) {
+      masters.appFaviconUrl = String(b.setting_value);
+    }
   }
 
   const [activityRows] = await pool.query<mysql.RowDataPacket[]>(

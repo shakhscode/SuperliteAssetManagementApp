@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import Link from "next/link";
 import {
   Building2,
   Camera,
@@ -13,6 +14,7 @@ import {
   Phone,
   Save,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   UserCog,
 } from "lucide-react";
@@ -425,6 +427,31 @@ export default function AdminProfilePage() {
               </button>
             </div>
           </form>
+
+          {isRootAdmin && (
+            <div className="rounded-2xl bg-indigo-50/60 border border-indigo-200/80 p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-indigo-600 p-2 text-white shrink-0">
+                  <SlidersHorizontal className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Branding &amp; SMTP Email Setup
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Configure Site Logo, Favicon Image, Sender Email, Access
+                    Password, and multiple Receiver Emails in Master Settings.
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/dashboard/master-settings"
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition"
+              >
+                Open Master Settings
+              </Link>
+            </div>
+          )}
 
           {isRootAdmin ? (
             /* Password Update Form (Administrator only — users cannot create/change passwords) */

@@ -31,7 +31,7 @@ export async function PUT(request: Request) {
 
     await pool.query(
       `UPDATE admin_profiles
-       SET full_name = ?, display_title = ?, email = ?, phone = ?, department = ?, location = ?, organization = ?, avatar_color = ?, avatar_url = ?, bio = ?, session_timeout_minutes = ?
+       SET full_name = ?, display_title = ?, email = ?, phone = ?, department = ?, location = ?, organization = ?, avatar_color = ?, avatar_url = ?, bio = ?, session_timeout_minutes = ?, email_alerts_enabled = ?
        WHERE id = ?`,
       [
         nextAdmin.fullName,
@@ -45,6 +45,7 @@ export async function PUT(request: Request) {
         nextAdmin.avatarUrl ?? null,
         nextAdmin.bio,
         nextAdmin.sessionTimeoutMinutes,
+        nextAdmin.emailAlertsEnabled ? 1 : 0,
         nextAdmin.id,
       ]
     );

@@ -13,6 +13,7 @@ import {
   LogOut,
   Menu,
   PackageSearch,
+  SlidersHorizontal,
   UserCog,
   Users,
   X,
@@ -87,6 +88,13 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
       icon: Database,
       description: "Departments, types & titles",
       visible: hasPermission(session, "masters.manage"),
+    },
+    {
+      href: "/dashboard/master-settings",
+      label: "Master Settings",
+      icon: SlidersHorizontal,
+      description: "Site logo, favicon & SMTP",
+      visible: session.accountType === "admin",
     },
     {
       href: "/dashboard/admin-profile",

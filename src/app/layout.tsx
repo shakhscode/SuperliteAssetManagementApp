@@ -6,6 +6,10 @@ export const metadata: Metadata = {
   title: "Superlite Workspace — Single Dashboard For All",
   description:
     "Single Dashboard For All. Role-based workspace for Blocks Calculator, asset tracking, user directory, and master data.",
+  icons: {
+    icon: "/api/branding/favicon",
+    shortcut: "/api/branding/favicon",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

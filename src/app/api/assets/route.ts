@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuthorizedSession } from "@/lib/auth";
 import { generateAssetId } from "@/lib/asset-id";
+import { sendAssetAlertEmail } from "@/lib/mailer";
 import {
   insertActivity,
   insertAssetHistory,
@@ -91,6 +92,22 @@ export async function POST(request: Request) {
       "asset",
       `Status: ${input.status}${input.location ? ` • Location: ${input.location}` : ""}`
     );
+
+    await sendAssetAlertEmail(pool, {
+      actionTitle: "New Asset Registered",
+      eventSummary: `A new asset was registered in Superlite Workspace by ${actorName}.`,
+      assetTag: assetId,
+      assetName: input.name.trim(),
+      category: input.category,
+      serialNumber: (input.serialNumber ?? "").trim(),
+      status: input.status,
+      assignedToName: assigneeName,
+      location: input.location ?? "",
+      purchaseValue: Number(input.purchaseValue ?? 0),
+      warrantyUntil: input.warrantyUntil ?? "",
+      remark: input.notes ?? "",
+      actorName,
+    });
 
     const store = await loadFullStoreData(pool);
     const createdAsset = store.assets.find((a) => a.id === id);
