@@ -10,6 +10,7 @@ import {
   PackagePlus,
   PlusCircle,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -234,60 +235,101 @@ function AssetsTrackingContent() {
       }
     >
       <div className="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
-        {/* Filters */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200/80 p-4 sm:p-5 bg-slate-50/50">
-          <div className="relative flex-1 max-w-md flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Asset ID, name, UID, or assignee..."
-                className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-            {(searchQuery || tagParam) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery("");
-                  if (tagParam) router.replace("/dashboard/assets");
-                }}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
-              >
-                Show all
-              </button>
-            )}
-          </div>
+        {/* Filters & Result Count */}
+        {(() => {
+          const hasActiveFilters = Boolean(
+            searchQuery.trim() ||
+              tagParam ||
+              categoryFilter !== "all" ||
+              statusFilter !== "all"
+          );
+          const resetFilters = () => {
+            setSearchQuery("");
+            setCategoryFilter("all");
+            setStatusFilter("all");
+            if (tagParam) router.replace("/dashboard/assets");
+          };
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
-            >
-              <option value="all">All Asset Types</option>
-              {store.masters.assetTypes.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
-            >
-              <option value="all">All Asset Statuses</option>
-              {store.masters.assetStatuses.map((status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+          return (
+            <div className="border-b border-slate-200/80 p-4 sm:p-5 bg-slate-50/50 space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search Asset ID, name, UID, or assignee..."
+                    className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
+                  >
+                    <option value="all">All Asset Types</option>
+                    {store.masters.assetTypes.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
+                  >
+                    <option value="all">All Asset Statuses</option>
+                    {store.masters.assetStatuses.map((status) => (
+                      <option key={status} value={status}>
+                        {status}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    disabled={!hasActiveFilters}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset Filter
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <div className="inline-flex items-center gap-2">
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-semibold ring-1 ring-inset tabular-nums ${
+                      hasActiveFilters
+                        ? "bg-indigo-50 text-indigo-700 ring-indigo-600/20"
+                        : "bg-slate-100 text-slate-700 ring-slate-500/20"
+                    }`}
+                  >
+                    {filteredAssets.length}{" "}
+                    {filteredAssets.length === 1 ? "result" : "results"}
+                  </span>
+                  <span>
+                    Showing{" "}
+                    <span className="font-semibold text-slate-700">
+                      {filteredAssets.length}
+                    </span>{" "}
+                    of{" "}
+                    <span className="font-semibold text-slate-700">
+                      {store.assets.length}
+                    </span>{" "}
+                    total {store.assets.length === 1 ? "asset" : "assets"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Table */}
         <div className="overflow-x-auto">
