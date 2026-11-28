@@ -27,7 +27,6 @@ import { AvatarPicker, BADGE_COLORS } from "@/components/AvatarPicker";
 import { JobDesignationCombobox } from "@/components/JobDesignationCombobox";
 import { RegisterAssetModal } from "@/components/RegisterAssetModal";
 import {
-  AssetStatusBadge,
   InitialsAvatar,
   RoleBadge,
   UserStatusBadge,
@@ -1560,21 +1559,18 @@ export default function UsersAndRolesPage() {
                       <Link
                         key={asset.id}
                         href={`/dashboard/assets?tag=${encodeURIComponent(
-                          asset.assetTag
+                          asset.serialNumber || asset.assetTag
                         )}`}
                         onClick={() => setAssetsInfoPopup(null)}
                         className="group flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 hover:border-indigo-300 hover:bg-indigo-50/60 transition"
                       >
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-slate-900 group-hover:text-indigo-700 truncate">
-                            {asset.name}
+                            {asset.category}
                           </p>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="font-mono text-[11px] text-indigo-600">
-                              {asset.assetTag}
-                            </span>
-                            <AssetStatusBadge status={asset.status} />
-                          </div>
+                          <p className="mt-0.5 font-mono text-[11px] text-indigo-600 truncate">
+                            {asset.serialNumber || asset.assetTag}
+                          </p>
                         </div>
                         <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-indigo-600 shrink-0" />
                       </Link>

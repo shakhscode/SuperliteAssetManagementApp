@@ -336,8 +336,7 @@ function AssetsTrackingContent() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200/80 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="py-3.5 pl-5 pr-3">Asset &amp; ID</th>
-                <th className="py-3.5 px-3">Asset Type &amp; UID</th>
+                <th className="py-3.5 pl-5 pr-3">Asset Details</th>
                 <th className="py-3.5 px-3">Asset Status</th>
                 <th className="py-3.5 px-3">Assigned To</th>
                 <th className="py-3.5 px-3">Warranty</th>
@@ -363,34 +362,30 @@ function AssetsTrackingContent() {
                           <img
                             src={asset.imageUrl}
                             alt={asset.name}
-                            className="h-10 w-10 rounded-lg object-cover ring-1 ring-slate-200 shrink-0 bg-white"
+                            className="h-11 w-11 rounded-lg object-cover ring-1 ring-slate-200 shrink-0 bg-white"
                           />
                         ) : (
-                          <div className="h-10 w-10 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 shrink-0">
+                          <div className="h-11 w-11 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 shrink-0">
                             <Package className="h-4 w-4" />
                           </div>
                         )}
-                        <div className="min-w-0">
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-xs font-medium text-indigo-700 truncate">
+                            {asset.category}
+                          </p>
                           <p className="font-semibold text-slate-900 truncate">
                             {asset.name}
                           </p>
-                          <p className="text-xs font-mono text-indigo-600 mt-0.5">
-                            {asset.assetTag}
+                          <p className="text-xs font-mono text-slate-500 truncate">
+                            UID: {asset.serialNumber || "—"}
                           </p>
                           {asset.notes && (
-                            <p className="text-[11px] text-slate-400 truncate max-w-[220px]">
+                            <p className="text-[11px] text-slate-400 truncate max-w-[240px]">
                               {asset.notes}
                             </p>
                           )}
                         </div>
                       </div>
-                    </td>
-
-                    <td className="py-4 px-3">
-                      <p className="text-slate-700">{asset.category}</p>
-                      <p className="text-xs font-mono text-slate-400">
-                        UID: {asset.serialNumber || "—"}
-                      </p>
                     </td>
 
                     <td className="py-4 px-3">
@@ -525,7 +520,7 @@ function AssetsTrackingContent() {
               {filteredAssets.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="py-12 text-center text-sm text-slate-500"
                   >
                     No assets match your current search or filters.
@@ -556,11 +551,11 @@ function AssetsTrackingContent() {
               <h4 className="text-sm font-semibold text-slate-900 truncate">
                 Asset History
               </h4>
-              <p className="text-xs text-slate-500 truncate">
-                {liveHistoryAsset.name}{" "}
-                <span className="font-mono text-indigo-600">
-                  ({liveHistoryAsset.assetTag})
-                </span>
+              <p className="text-xs text-slate-600 truncate">
+                {liveHistoryAsset.category} • {liveHistoryAsset.name}
+              </p>
+              <p className="text-[11px] font-mono text-indigo-600 mt-0.5">
+                Unique Asset ID: {liveHistoryAsset.assetTag}
               </p>
             </div>
             <button
